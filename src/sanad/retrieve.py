@@ -1,10 +1,10 @@
 """Retrieval over the index: any of dense, sparse and BM25 search, fused with RRF.
 
 Dense search is the default and the only method that matches across languages. Sparse and
-BM25 match tokens, so for an English question over an Arabic law they can only return English
-passages that share words with the question; in a small hand-checked test (eight queries) they
-pushed correct Arabic articles from first place to 13th-18th. They stay available for
-same-language keyword queries and for the evaluation in a later phase.
+BM25 match tokens, so for an English question over an Arabic document they can only return
+English passages, and in the fusion they outvote the dense ranking. In small hand-checked tests
+this pushed correct passages in the other language out of the top 20 (see the README). They
+stay available for same-language keyword queries and for the evaluation in a later phase.
 """
 
 from __future__ import annotations

@@ -23,3 +23,9 @@ def test_blank_page_has_no_lines(make_pdf: MakePdf) -> None:
     [page] = extract_pages(make_pdf([[]]))
     assert page.lines == []
     assert page.text == ""
+
+
+def test_skips_listed_pages(make_pdf: MakePdf) -> None:
+    path = make_pdf([[("Cover", 11, False)], [("Body", 11, False)], [("Logos", 11, False)]])
+    pages = extract_pages(path, skip={1, 3})
+    assert [(p.number, p.text) for p in pages] == [(2, "Body")]

@@ -63,4 +63,13 @@ def test_rejects_invalid_fields(tmp_path: Path, field: str, bad: str) -> None:
 def test_repository_source_list_is_valid() -> None:
     docs = load_sources(REPO_ROOT / "sources.yaml")
     assert {d.language for d in docs} == {Language.ARABIC, Language.ENGLISH}
-    assert any(d.kind is DocumentKind.LAW for d in docs)
+    assert all(d.kind is DocumentKind.STRATEGY for d in docs)
+
+
+def test_skip_pages_default_and_validation(tmp_path: Path) -> None:
+    (doc,) = load_sources(_write(tmp_path, _entry()))
+    assert doc.skip_pages == frozenset()
+    (doc,) = load_sources(_write(tmp_path, _entry(skip_pages=[48, 7])))
+    assert doc.skip_pages == {7, 48}
+    with pytest.raises(ValidationError):
+        load_sources(_write(tmp_path, _entry(skip_pages=[0])))

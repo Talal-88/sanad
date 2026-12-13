@@ -3,23 +3,25 @@
 [![CI](https://github.com/Talal-88/sanad/actions/workflows/ci.yml/badge.svg)](https://github.com/Talal-88/sanad/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Cross-lingual question answering over Omani public documents, with exact citations.
+Cross-lingual question answering over Oman Vision 2040, with exact citations.
 
-Ask a question in Arabic or English. Sanad finds the relevant passages in official documents,
-such as the Omani Labour Law, Oman Vision 2040 and university policies, and answers in your
-language. Every claim cites the document, article and page it came from.
+Ask a question in Arabic or English. Sanad finds the relevant passages in the official Oman
+Vision 2040 document, published in Arabic and in English, and answers in your language. Every
+claim cites the document, section and page it came from.
 
 > Status: early development. See the roadmap below.
 
 ## The problem
 
-Much official Omani material is long, mostly in Arabic, and hard to search by keyword. Students,
-job seekers, business owners and expats who don't read Arabic well often can't find the answer
-inside it.
+Oman Vision 2040 sets the country's national priorities, goals and targets, and is the reference
+point for government plans, investment and policy. Its documents are long, and the Arabic and
+English versions differ in detail and in how they are organised. Students, researchers, business
+owners and expats who want a specific answer, such as the target for a sector or the priority
+behind a programme, have to read through both.
 
 ## The approach
 
-An English question has to find the right passage in an Arabic document, and the reverse.
+An English question has to find the right passage in the Arabic document, and the reverse.
 Keyword search can't do this, because the words share no letters. Sanad uses a multilingual
 embedding model (BGE-M3) that places Arabic and English text in the same meaning space, combines
 it with keyword search, and has a small local language model write a cited answer.
@@ -71,9 +73,9 @@ uv run sanad doctor
 
 ## Documents
 
-The documents Sanad indexes are listed in [sources.yaml](sources.yaml): the Omani Labour Law
-(Royal Decree 53/2023, Arabic), the Oman Vision 2040 document (Arabic and English) and two
-National University of Science and Technology handbooks (English).
+The documents Sanad indexes are listed in [sources.yaml](sources.yaml): the Oman Vision 2040
+document in Arabic and in English, as published by the Oman Vision 2040 Implementation
+Follow-up Unit.
 
 The PDFs are not stored in this repository. Download them from their official publishers into
 `data/raw/`; each file is checked against the SHA-256 recorded in `sources.yaml`:
@@ -97,19 +99,20 @@ every page under `data/processed/pages/`.
 ### How ingestion works
 
 1. **Extraction** (PyMuPDF) reads each page with the position of every character.
-2. **Arabic repair.** The Official Gazette PDF uses fonts with broken character maps: ligatures
-   come out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words
-   are drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions. The same
-   repair also fixed damage in the Arabic Vision 2040 document.
+2. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
+   out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words are
+   drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions; it repairs
+   this damage in the Arabic Vision 2040 document.
 3. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
    English) when it is installed, and are reported as skipped when it is not.
 4. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
    a stronger form (no diacritics, unified alef/yaa/taa marbuta, Western digits) is used only
    for keyword matching.
-5. **Chunking.** Laws are split by article ("المادة ( 38 )"), and keep their part and chapter
-   as a heading. Policies and strategy documents are split by heading, found from font size and
-   numbering. Running headers, page numbers and tables of contents are removed. Every chunk
-   records its document, article or heading, and page range, which is what citations use.
+5. **Chunking.** Documents are split by heading, found from font size and numbering, and each
+   chunk keeps its heading path ("أولوياتنا الوطنية › التنويع الاقتصادي والاستدامة المالية").
+   Running headers, page numbers and tables of contents are removed. Every chunk records its
+   document, heading and page range, which is what citations use. (Splitting legal texts by
+   article is also supported, for `kind: law` sources.)
 
 To enable OCR on Windows, install Tesseract, then check it with `uv run sanad doctor`:
 
@@ -119,14 +122,15 @@ winget install --id UB-Mannheim.TesseractOCR
 
 ### Known limitations
 
-- The Labour Law copy is the original text published in July 2023. Later amendments are not
-  included.
-- Where the Gazette PDF draws a glyph with no character mapping at all, the letter cannot be
-  recovered (for example "الاطلاع" extracts as "لاطلاع").
+- Where a PDF draws a glyph with no character mapping at all, the letter cannot be recovered.
 - Some policy headings keep a sibling heading in their path, for example a Vision 2040
   section under "الرفاه والحماية الاجتماعيَّة › التنويع الاقتصادي والاستدامة المالية".
-- The NU College of Engineering handbook is marked "Final Draft" by its publisher. A few of its
-  pages, and the cover pages of the Vision documents, are scanned images that need OCR.
+- The cover pages and the partners' logo pages (pages 7 and 48 in Arabic, 6 and 49 in English)
+  are scanned artwork that OCR turns into noise, so they are listed as `skip_pages` in
+  `sources.yaml` and left out. This also drops the short acknowledgements paragraph on English
+  page 49.
+- Heading paths in the English document are not always right: many sections sit under
+  "Performance Indicators", and some indicator values ("Value: 64.4") are taken as headings.
 
 ## Search
 
@@ -145,13 +149,13 @@ uv run sanad index
 ```
 
 ```powershell
-uv run sanad search "notice period before ending an employment contract"
+uv run sanad search "What are the goals for the health sector?"
 ```
 
-Each result shows its citation (document, article, pages), its heading, and which search
-methods found it.
+Each result shows its citation (document and pages), its heading, and which search methods
+found it.
 
-On the development machine (8 CPU threads, no GPU), indexing the 477 chunks took 436 s and a
+On the development machine (8 CPU threads, no GPU), indexing the 138 chunks took 166 s and a
 search takes about 0.2 s once the model is loaded. Loading the model from the local cache
 took 30 s.
 
@@ -169,7 +173,7 @@ took 30 s.
    `--method`, or for every query with `SANAD_SEARCH_METHODS`:
 
    ```powershell
-   uv run sanad search "attendance policy" --method dense --method bm25
+   uv run sanad search "economic diversification" --method dense --method bm25
    ```
 
 4. **Fusion.** When several methods run, their rankings are combined with reciprocal rank
@@ -177,12 +181,14 @@ took 30 s.
    order.
 
 **Why dense only by default.** Sparse and BM25 match tokens, so they cannot match an English
-question to an Arabic article. Instead they return English passages that share words like
-"leave" or "days". In a small check of eight hand-picked queries, fusing all three methods with
-equal weight pushed the correct Labour Law article for each English question from first place
-(dense alone) to between 13th and 18th. Dense search alone ranked a correct passage first for 7
-of the 8 queries. Eight queries is a smoke test, not a benchmark; the evaluation phase measures
-this properly.
+question to an Arabic passage. They only find passages in the language of the question, and
+they outvote the dense ranking in the fusion. On six hand-picked questions about Vision 2040
+priorities (three in English, three in Arabic), every method combination put a correct section
+first, but only dense search alone also returned the matching section of the *other* language
+document, at ranks 2 to 6; with all three methods fused it fell out of the top 20. An earlier
+check on a corpus that included an Arabic law showed the same effect more sharply: English
+questions found the right article first with dense search alone and at 13th to 18th place when
+fused. These are smoke tests, not a benchmark; the evaluation phase measures this properly.
 
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.

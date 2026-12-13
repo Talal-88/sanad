@@ -60,7 +60,7 @@ class Chunk:
 
     @property
     def citation(self) -> str:
-        """Short reference: "labour-law-2023, Article 38, p. 18" or "handbook, pp. 7-8"."""
+        """Short reference: "vision-2040-ar, pp. 30-31", or "law, Article 38, p. 18" for laws."""
         parts = [self.doc_id]
         if self.article:
             parts.append(f"Article {self.article}")

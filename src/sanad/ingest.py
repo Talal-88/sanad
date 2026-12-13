@@ -33,6 +33,8 @@ class DocumentReport:
     ocr_pages: list[int]
     skipped_pages: list[int]
     """Scanned pages left out because Tesseract is not installed."""
+    excluded_pages: list[int]
+    """Pages left out on purpose, listed as ``skip_pages`` in the sources file."""
 
 
 def _ocr_language(source: Source) -> str:
@@ -67,7 +69,10 @@ def ingest(
     reports: list[DocumentReport] = []
     for source in sources:
         pages = extract_pages(
-            raw_dir / source.filename, ocr_language=_ocr_language(source), tessdata=tessdata
+            raw_dir / source.filename,
+            ocr_language=_ocr_language(source),
+            tessdata=tessdata,
+            skip=source.skip_pages,
         )
         chunks = chunk_document(source, pages)
         all_chunks.extend(chunks)
@@ -85,6 +90,7 @@ def ingest(
                 chunks=len(chunks),
                 ocr_pages=[p.number for p in pages if p.ocr],
                 skipped_pages=[p.number for p in pages if p.needs_ocr],
+                excluded_pages=sorted(source.skip_pages),
             )
         )
 

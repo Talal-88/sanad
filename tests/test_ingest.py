@@ -64,6 +64,13 @@ def test_ingest_writes_chunks_and_pages(raw_dir: Path, tmp_path: Path) -> None:
     assert "Notice must be given" in pages[1]["text"]
 
 
+def test_ingest_leaves_out_skip_pages(raw_dir: Path, tmp_path: Path) -> None:
+    law = _source("law", "law").model_copy(update={"skip_pages": frozenset({1})})
+    (report,) = ingest([law], raw_dir, tmp_path / "processed", tessdata=None)
+    assert (report.pages, report.excluded_pages) == (1, [1])
+    assert [c.id for c in load_chunks(tmp_path / "processed")] == ["law:art-2"]
+
+
 def test_ingest_reports_missing_downloads(tmp_path: Path) -> None:
     with pytest.raises(IngestError, match="sanad download"):
         ingest(SOURCES, tmp_path / "empty", tmp_path / "processed", tessdata=None)
