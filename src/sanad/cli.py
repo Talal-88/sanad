@@ -9,6 +9,8 @@ import typer
 
 from sanad import __version__
 from sanad.config import Settings, get_settings
+from sanad.download import DownloadError, download, make_client
+from sanad.sources import load_sources
 
 app = typer.Typer(
     name="sanad",
@@ -68,6 +70,27 @@ def check_ollama(settings: Settings, client: httpx.Client | None = None) -> Olla
     if wanted in names:
         return OllamaStatus(True, True, f"model {wanted} is available")
     return OllamaStatus(True, False, f"model {wanted} not found; run: ollama pull {wanted}")
+
+
+@app.command("download")
+def download_sources() -> None:
+    """Download the documents listed in the sources file into the raw data folder."""
+    settings = get_settings()
+    failures = 0
+    with make_client() as client:
+        for source in load_sources(settings.sources_file):
+            try:
+                result = download(source, settings.raw_dir, client)
+            except DownloadError as exc:
+                failures += 1
+                typer.echo(f"[FAIL] {exc}", err=True)
+                continue
+            size_mb = result.path.stat().st_size / 1_000_000
+            typer.echo(f"[ok  ] {source.id}: {result.outcome} ({size_mb:.1f} MB)")
+            if source.sha256 is None:
+                typer.echo(f"       no checksum in sources file; add: sha256: {result.sha256}")
+    if failures:
+        raise typer.Exit(code=1)
 
 
 @app.command()

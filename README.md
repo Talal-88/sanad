@@ -69,6 +69,22 @@ Check that Ollama is running and the configured model has been pulled:
 uv run sanad doctor
 ```
 
+## Documents
+
+The documents Sanad indexes are listed in [sources.yaml](sources.yaml): the Omani Labour Law
+(Royal Decree 53/2023, Arabic), the Oman Vision 2040 document (Arabic and English) and two
+National University of Science and Technology handbooks (English).
+
+The PDFs are not stored in this repository. Download them from their official publishers into
+`data/raw/`; each file is checked against the SHA-256 recorded in `sources.yaml`:
+
+```powershell
+uv run sanad download
+```
+
+The documents belong to their publishers. Sanad indexes them locally to search and quote short
+passages with citations; check each publisher's terms before redistributing them.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
