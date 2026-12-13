@@ -89,7 +89,7 @@ def extract_page(
         return Page(number=number, lines=lines)
 
     if tessdata is None:
-        logger.warning("page %d looks scanned but Tesseract is not installed", number)
+        logger.debug("page %d looks scanned but Tesseract is not installed", number)
         return Page(number=number, lines=lines, needs_ocr=True)
 
     textpage = page.get_textpage_ocr(

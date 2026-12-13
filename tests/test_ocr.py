@@ -16,7 +16,8 @@ needs_tesseract = pytest.mark.skipif(
 def test_scanned_page_without_ocr_is_flagged(
     make_scanned_pdf: Callable[[str], Path], caplog: pytest.LogCaptureFixture
 ) -> None:
-    [page] = extract_pages(make_scanned_pdf("Annual leave"), tessdata=None)
+    with caplog.at_level("DEBUG", logger="sanad.extract"):
+        [page] = extract_pages(make_scanned_pdf("Annual leave"), tessdata=None)
     assert page.needs_ocr
     assert not page.ocr
     assert page.text == ""

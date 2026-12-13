@@ -10,6 +10,7 @@ import typer
 from sanad import __version__
 from sanad.config import Settings, get_settings
 from sanad.download import DownloadError, download, make_client
+from sanad.ingest import CHUNKS_FILE, IngestError, ingest
 from sanad.ocr import available_languages, find_tessdata
 from sanad.sources import load_sources
 
@@ -92,6 +93,47 @@ def download_sources() -> None:
                 typer.echo(f"       no checksum in sources file; add: sha256: {result.sha256}")
     if failures:
         raise typer.Exit(code=1)
+
+
+@app.command("ingest")
+def ingest_sources(
+    doc: list[str] | None = typer.Option(  # noqa: B008
+        None, "--doc", help="Only these document ids (repeatable). Default: all."
+    ),
+) -> None:
+    """Extract text from the downloaded documents and split it into cited chunks."""
+    settings = get_settings()
+    sources = load_sources(settings.sources_file)
+    if doc:
+        unknown = set(doc) - {s.id for s in sources}
+        if unknown:
+            typer.echo(f"unknown document id: {', '.join(sorted(unknown))}", err=True)
+            raise typer.Exit(code=2)
+        sources = [s for s in sources if s.id in doc]
+
+    tessdata = find_tessdata()
+    try:
+        reports = ingest(sources, settings.raw_dir, settings.processed_dir, tessdata=tessdata)
+    except IngestError as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"{'document':<28}{'pages':>6}{'chunks':>8}  notes")
+    for r in reports:
+        notes = []
+        if r.ocr_pages:
+            notes.append(f"OCR on pages {_page_list(r.ocr_pages)}")
+        if r.skipped_pages:
+            notes.append(
+                f"scanned pages skipped (install Tesseract): {_page_list(r.skipped_pages)}"
+            )
+        typer.echo(f"{r.doc_id:<28}{r.pages:>6}{r.chunks:>8}  {'; '.join(notes)}")
+    total = sum(r.chunks for r in reports)
+    typer.echo(f"wrote {total} chunks to {settings.processed_dir / CHUNKS_FILE}")
+
+
+def _page_list(pages: list[int]) -> str:
+    return ", ".join(str(p) for p in pages)
 
 
 @app.command()
