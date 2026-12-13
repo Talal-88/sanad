@@ -10,6 +10,7 @@ import typer
 from sanad import __version__
 from sanad.config import Settings, get_settings
 from sanad.download import DownloadError, download, make_client
+from sanad.ocr import available_languages, find_tessdata
 from sanad.sources import load_sources
 
 app = typer.Typer(
@@ -100,5 +101,17 @@ def doctor() -> None:
     status = check_ollama(settings)
     mark = "ok  " if status.model_available else "FAIL"
     typer.echo(f"[{mark}] ollama: {status.detail}")
+
+    # OCR is optional: without it, scanned pages are skipped and reported.
+    tessdata = find_tessdata()
+    if tessdata is None:
+        typer.echo("[warn] tesseract: not installed; scanned pages will be skipped")
+    else:
+        missing = {"ara", "eng"} - available_languages(tessdata)
+        if missing:
+            typer.echo(f"[warn] tesseract: missing language data: {', '.join(sorted(missing))}")
+        else:
+            typer.echo(f"[ok  ] tesseract: Arabic and English data in {tessdata}")
+
     if not status.model_available:
         raise typer.Exit(code=1)

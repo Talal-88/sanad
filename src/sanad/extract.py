@@ -1,14 +1,26 @@
-"""Extract text from PDFs page by page, keeping page numbers and basic layout hints."""
+"""Extract text from PDFs page by page, keeping page numbers and basic layout hints.
+
+Pages with a real text layer are read directly. Pages that are only a scanned image are sent
+through Tesseract OCR when it is installed; otherwise they are kept empty and flagged, so the
+gap is visible instead of silent.
+"""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import pymupdf
 
+logger = logging.getLogger(__name__)
+
 _BOLD_FLAG = 1 << 4
+_TEXT_FLAGS = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_DEHYPHENATE
+# A page with fewer characters than this, but with images, is treated as scanned.
+MIN_TEXT_CHARS = 25
+OCR_DPI = 300
 
 
 @dataclass(frozen=True)
@@ -27,6 +39,8 @@ class Page:
     number: int
     lines: list[Line] = field(default_factory=list)
     ocr: bool = False
+    needs_ocr: bool = False
+    """True when the page looks scanned but OCR was not available."""
 
     @property
     def text(self) -> str:
@@ -49,13 +63,37 @@ def _lines_from_dict(page_dict: dict[str, Any]) -> list[Line]:
     return lines
 
 
-def extract_page(page: pymupdf.Page) -> Page:
-    flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_DEHYPHENATE
-    page_dict = page.get_text("dict", flags=flags)
-    return Page(number=page.number + 1, lines=_lines_from_dict(page_dict))
+def _looks_scanned(page: pymupdf.Page, lines: list[Line]) -> bool:
+    chars = sum(len(line.text) for line in lines)
+    return chars < MIN_TEXT_CHARS and bool(page.get_images())
 
 
-def extract_pages(path: Path) -> list[Page]:
-    """Return every page of the PDF, in order."""
+def extract_page(
+    page: pymupdf.Page, *, ocr_language: str = "ara+eng", tessdata: Path | None = None
+) -> Page:
+    number = page.number + 1
+    lines = _lines_from_dict(page.get_text("dict", flags=_TEXT_FLAGS))
+    if not _looks_scanned(page, lines):
+        return Page(number=number, lines=lines)
+
+    if tessdata is None:
+        logger.warning("page %d looks scanned but Tesseract is not installed", number)
+        return Page(number=number, lines=lines, needs_ocr=True)
+
+    textpage = page.get_textpage_ocr(
+        flags=_TEXT_FLAGS, language=ocr_language, dpi=OCR_DPI, full=True, tessdata=str(tessdata)
+    )
+    ocr_lines = _lines_from_dict(page.get_text("dict", flags=_TEXT_FLAGS, textpage=textpage))
+    return Page(number=number, lines=ocr_lines, ocr=True)
+
+
+def extract_pages(
+    path: Path, *, ocr_language: str = "ara+eng", tessdata: Path | None = None
+) -> list[Page]:
+    """Return every page of the PDF, in order.
+
+    ``ocr_language`` uses Tesseract codes joined by ``+``. Pass ``tessdata`` (see
+    :func:`sanad.ocr.find_tessdata`) to enable OCR of scanned pages.
+    """
     with pymupdf.open(path) as doc:
-        return [extract_page(page) for page in doc]
+        return [extract_page(page, ocr_language=ocr_language, tessdata=tessdata) for page in doc]
