@@ -128,6 +128,8 @@ def ingest_sources(
         notes = []
         if r.ocr_pages:
             notes.append(f"OCR on pages {_page_list(r.ocr_pages)}")
+        if r.excluded_pages:
+            notes.append(f"excluded pages {_page_list(r.excluded_pages)}")
         if r.skipped_pages:
             notes.append(
                 f"scanned pages skipped (install Tesseract): {_page_list(r.skipped_pages)}"

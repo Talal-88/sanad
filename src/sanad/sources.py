@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
@@ -32,6 +33,8 @@ class Source(BaseModel):
     kind: DocumentKind
     publisher: str = Field(min_length=1)
     sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    skip_pages: frozenset[Annotated[int, Field(ge=1)]] = frozenset()
+    """Pages with no usable text, such as cover art and logo pages, left out of ingestion."""
 
     @property
     def filename(self) -> str:

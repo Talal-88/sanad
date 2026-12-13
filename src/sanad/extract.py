@@ -8,6 +8,7 @@ gap is visible instead of silent.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -100,12 +101,20 @@ def extract_page(
 
 
 def extract_pages(
-    path: Path, *, ocr_language: str = "ara+eng", tessdata: Path | None = None
+    path: Path,
+    *,
+    ocr_language: str = "ara+eng",
+    tessdata: Path | None = None,
+    skip: Collection[int] = (),
 ) -> list[Page]:
-    """Return every page of the PDF, in order.
+    """Return the pages of the PDF in order, leaving out the 1-based page numbers in ``skip``.
 
     ``ocr_language`` uses Tesseract codes joined by ``+``. Pass ``tessdata`` (see
     :func:`sanad.ocr.find_tessdata`) to enable OCR of scanned pages.
     """
     with pymupdf.open(path) as doc:
-        return [extract_page(page, ocr_language=ocr_language, tessdata=tessdata) for page in doc]
+        return [
+            extract_page(page, ocr_language=ocr_language, tessdata=tessdata)
+            for page in doc
+            if page.number + 1 not in skip
+        ]

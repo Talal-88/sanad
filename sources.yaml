@@ -11,6 +11,7 @@
 #   kind       law (split by article), policy or strategy (split by heading)
 #   publisher  who publishes the document
 #   sha256     expected checksum; leave out until the first download records it
+#   skip_pages optional; pages with no usable text (cover art, logo pages) to leave out
 
 documents:
   - id: labour-law-2023
@@ -28,6 +29,8 @@ documents:
     kind: strategy
     publisher: "Oman Vision 2040 Implementation Follow-up Unit"
     sha256: 479c39047b03b9e3fe86d12c0cc3fa00a1abb8729832097a2c0c1d879cc26b92
+    # Cover artwork, and the partners' logo page that OCR turns into noise.
+    skip_pages: [7, 48]
 
   - id: vision-2040-en
     title: "Oman Vision 2040: Vision Document"
@@ -36,6 +39,8 @@ documents:
     kind: strategy
     publisher: "Oman Vision 2040 Implementation Follow-up Unit"
     sha256: 75ce51be657a0e100acb341ff24fc927800abf9ad20f1596393a000b8890c510
+    # Cover artwork, and the acknowledgements and partners' logo page.
+    skip_pages: [6, 49]
 
   - id: nu-coe-handbook-2025
     title: "NU College of Engineering Student Handbook 2025-2026"
