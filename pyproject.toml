@@ -13,8 +13,13 @@ classifiers = [
     "Natural Language :: English",
 ]
 dependencies = [
+    "httpx>=0.28",
     "pydantic-settings>=2.6",
+    "typer>=0.15",
 ]
+
+[project.scripts]
+sanad = "sanad.cli:app"
 
 [dependency-groups]
 dev = [

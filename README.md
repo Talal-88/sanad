@@ -45,6 +45,24 @@ uv run mypy
 uv run pytest
 ```
 
+## Usage
+
+```powershell
+uv run sanad --version
+```
+
+Show the active settings:
+
+```powershell
+uv run sanad config
+```
+
+Check that Ollama is running and the configured model has been pulled:
+
+```powershell
+uv run sanad doctor
+```
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
