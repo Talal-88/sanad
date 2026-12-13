@@ -9,6 +9,10 @@ import typer
 
 from sanad import __version__
 from sanad.config import Settings, get_settings
+from sanad.download import DownloadError, download, make_client
+from sanad.ingest import CHUNKS_FILE, IngestError, ingest
+from sanad.ocr import available_languages, find_tessdata
+from sanad.sources import load_sources
 
 app = typer.Typer(
     name="sanad",
@@ -70,6 +74,68 @@ def check_ollama(settings: Settings, client: httpx.Client | None = None) -> Olla
     return OllamaStatus(True, False, f"model {wanted} not found; run: ollama pull {wanted}")
 
 
+@app.command("download")
+def download_sources() -> None:
+    """Download the documents listed in the sources file into the raw data folder."""
+    settings = get_settings()
+    failures = 0
+    with make_client() as client:
+        for source in load_sources(settings.sources_file):
+            try:
+                result = download(source, settings.raw_dir, client)
+            except DownloadError as exc:
+                failures += 1
+                typer.echo(f"[FAIL] {exc}", err=True)
+                continue
+            size_mb = result.path.stat().st_size / 1_000_000
+            typer.echo(f"[ok  ] {source.id}: {result.outcome} ({size_mb:.1f} MB)")
+            if source.sha256 is None:
+                typer.echo(f"       no checksum in sources file; add: sha256: {result.sha256}")
+    if failures:
+        raise typer.Exit(code=1)
+
+
+@app.command("ingest")
+def ingest_sources(
+    doc: list[str] | None = typer.Option(  # noqa: B008
+        None, "--doc", help="Only these document ids (repeatable). Default: all."
+    ),
+) -> None:
+    """Extract text from the downloaded documents and split it into cited chunks."""
+    settings = get_settings()
+    sources = load_sources(settings.sources_file)
+    if doc:
+        unknown = set(doc) - {s.id for s in sources}
+        if unknown:
+            typer.echo(f"unknown document id: {', '.join(sorted(unknown))}", err=True)
+            raise typer.Exit(code=2)
+        sources = [s for s in sources if s.id in doc]
+
+    tessdata = find_tessdata()
+    try:
+        reports = ingest(sources, settings.raw_dir, settings.processed_dir, tessdata=tessdata)
+    except IngestError as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"{'document':<28}{'pages':>6}{'chunks':>8}  notes")
+    for r in reports:
+        notes = []
+        if r.ocr_pages:
+            notes.append(f"OCR on pages {_page_list(r.ocr_pages)}")
+        if r.skipped_pages:
+            notes.append(
+                f"scanned pages skipped (install Tesseract): {_page_list(r.skipped_pages)}"
+            )
+        typer.echo(f"{r.doc_id:<28}{r.pages:>6}{r.chunks:>8}  {'; '.join(notes)}")
+    total = sum(r.chunks for r in reports)
+    typer.echo(f"wrote {total} chunks to {settings.processed_dir / CHUNKS_FILE}")
+
+
+def _page_list(pages: list[int]) -> str:
+    return ", ".join(str(p) for p in pages)
+
+
 @app.command()
 def doctor() -> None:
     """Check that local dependencies are ready."""
@@ -77,5 +143,17 @@ def doctor() -> None:
     status = check_ollama(settings)
     mark = "ok  " if status.model_available else "FAIL"
     typer.echo(f"[{mark}] ollama: {status.detail}")
+
+    # OCR is optional: without it, scanned pages are skipped and reported.
+    tessdata = find_tessdata()
+    if tessdata is None:
+        typer.echo("[warn] tesseract: not installed; scanned pages will be skipped")
+    else:
+        missing = {"ara", "eng"} - available_languages(tessdata)
+        if missing:
+            typer.echo(f"[warn] tesseract: missing language data: {', '.join(sorted(missing))}")
+        else:
+            typer.echo(f"[ok  ] tesseract: Arabic and English data in {tessdata}")
+
     if not status.model_available:
         raise typer.Exit(code=1)

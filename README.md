@@ -69,6 +69,63 @@ Check that Ollama is running and the configured model has been pulled:
 uv run sanad doctor
 ```
 
+## Documents
+
+The documents Sanad indexes are listed in [sources.yaml](sources.yaml): the Omani Labour Law
+(Royal Decree 53/2023, Arabic), the Oman Vision 2040 document (Arabic and English) and two
+National University of Science and Technology handbooks (English).
+
+The PDFs are not stored in this repository. Download them from their official publishers into
+`data/raw/`; each file is checked against the SHA-256 recorded in `sources.yaml`:
+
+```powershell
+uv run sanad download
+```
+
+The documents belong to their publishers. Sanad indexes them locally to search and quote short
+passages with citations; check each publisher's terms before redistributing them.
+
+Then extract and chunk them:
+
+```powershell
+uv run sanad ingest
+```
+
+This writes `data/processed/chunks.jsonl` (one cited chunk per line) and the cleaned text of
+every page under `data/processed/pages/`.
+
+### How ingestion works
+
+1. **Extraction** (PyMuPDF) reads each page with the position of every character.
+2. **Arabic repair.** The Official Gazette PDF uses fonts with broken character maps: ligatures
+   come out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words
+   are drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions. The same
+   repair also fixed damage in the Arabic Vision 2040 document.
+3. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
+   English) when it is installed, and are reported as skipped when it is not.
+4. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
+   a stronger form (no diacritics, unified alef/yaa/taa marbuta, Western digits) is used only
+   for keyword matching.
+5. **Chunking.** Laws are split by article ("المادة ( 38 )"), and keep their part and chapter
+   as a heading. Policies and strategy documents are split by heading, found from font size and
+   numbering. Running headers, page numbers and tables of contents are removed. Every chunk
+   records its document, article or heading, and page range, which is what citations use.
+
+To enable OCR on Windows, install Tesseract, then check it with `uv run sanad doctor`:
+
+```powershell
+winget install --id UB-Mannheim.TesseractOCR
+```
+
+### Known limitations
+
+- The Labour Law copy is the original text published in July 2023. Later amendments are not
+  included.
+- Where the Gazette PDF draws a glyph with no character mapping at all, the letter cannot be
+  recovered (for example "الاطلاع" extracts as "لاطلاع").
+- The NU College of Engineering handbook is marked "Final Draft" by its publisher. A few of its
+  pages, and the cover pages of the Vision documents, are scanned images that need OCR.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
