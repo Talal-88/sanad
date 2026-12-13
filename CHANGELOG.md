@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-13
+
+### Changed
+
+- The corpus is now Oman Vision 2040 only, in Arabic and English. The Omani Labour Law and the
+  two NU handbooks are removed; university policies move to a separate project. Splitting
+  legal texts by article is still supported for `kind: law` sources.
+
+### Fixed
+
+- OCR of cover and logo pages produced chunks of noise. Sources can list `skip_pages`, which
+  are never extracted; the Vision documents skip their cover and partners' logo pages.
+
+### Notes
+
+- Re-measured locally on 8 CPU threads: 138 chunks, indexing took 166 s, a search takes about
+  0.2 s. On six hand-picked Vision 2040 questions, dense search alone put a correct section
+  first every time and found the matching section of the other-language document at ranks
+  2 to 6; fusing in sparse and BM25 pushed that section out of the top 20.
+
 ## [0.3.0] - 2026-12-13
 
 Phase 3: retrieval core.
@@ -70,6 +90,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.3.1]: https://github.com/Talal-88/sanad/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Talal-88/sanad/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Talal-88/sanad/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Talal-88/sanad/releases/tag/v0.1.0
