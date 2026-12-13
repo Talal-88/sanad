@@ -1,5 +1,8 @@
 # Sanad (سند)
 
+[![CI](https://github.com/Talal-88/sanad/actions/workflows/ci.yml/badge.svg)](https://github.com/Talal-88/sanad/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Cross-lingual question answering over Omani public documents, with exact citations.
 
 Ask a question in Arabic or English. Sanad finds the relevant passages in official documents,
@@ -44,6 +47,9 @@ uv run mypy
 ```powershell
 uv run pytest
 ```
+
+GitHub Actions runs the same checks on Python 3.11 and 3.12 for every pull request and every
+push to `main`.
 
 ## Usage
 
