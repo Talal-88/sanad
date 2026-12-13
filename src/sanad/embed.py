@@ -113,3 +113,12 @@ class FakeEmbedder:
         return Embedding(
             dense=tuple(x / norm for x in dense), sparse=SparseVector.from_weights(weights)
         )
+
+
+def make_embedder(model_name: str) -> Embedder:
+    """The fake embedder for ``"fake"``; otherwise BGE-M3 loaded from ``model_name``."""
+    if model_name == FAKE_MODEL:
+        return FakeEmbedder()
+    from sanad.bge import BGEM3Embedder
+
+    return BGEM3Embedder(model_name)

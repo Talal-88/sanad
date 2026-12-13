@@ -23,6 +23,13 @@ dependencies = [
 [project.scripts]
 sanad = "sanad.cli:app"
 
+[project.optional-dependencies]
+embed = [
+    "huggingface-hub>=0.26",
+    "torch>=2.6",
+    "transformers>=4.45",
+]
+
 [dependency-groups]
 dev = [
     "mypy>=1.13",
@@ -59,6 +66,12 @@ mypy_path = "src"
 files = ["src", "tests"]
 # PyMuPDF ships only partial type hints.
 untyped_calls_exclude = ["pymupdf"]
+
+[[tool.mypy.overrides]]
+# The optional embed extra is not installed in CI; treat it as untyped everywhere.
+module = ["torch", "torch.*", "transformers", "transformers.*", "huggingface_hub", "huggingface_hub.*"]
+follow_imports = "skip"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
