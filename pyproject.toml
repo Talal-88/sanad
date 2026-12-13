@@ -15,6 +15,7 @@ classifiers = [
 dependencies = [
     "httpx>=0.28",
     "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
     "typer>=0.15",
 ]
 
@@ -27,6 +28,7 @@ dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "ruff>=0.8",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]
