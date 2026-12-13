@@ -12,7 +12,9 @@ classifiers = [
     "Natural Language :: Arabic",
     "Natural Language :: English",
 ]
-dependencies = []
+dependencies = [
+    "pydantic-settings>=2.6",
+]
 
 [dependency-groups]
 dev = [

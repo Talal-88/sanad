@@ -45,6 +45,17 @@ uv run mypy
 uv run pytest
 ```
 
+## Configuration
+
+Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
+project root. Copy the example to start:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+See [.env.example](.env.example) for every setting and its default.
+
 ## Roadmap
 
 1. Setup
