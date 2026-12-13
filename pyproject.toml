@@ -1,7 +1,7 @@
 [project]
 name = "sanad"
 dynamic = ["version"]
-description = "Cross-lingual question answering over Omani public documents, with exact citations."
+description = "Cross-lingual question answering over Oman Vision 2040, with exact citations."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

@@ -14,14 +14,6 @@
 #   skip_pages optional; pages with no usable text (cover art, logo pages) to leave out
 
 documents:
-  - id: labour-law-2023
-    title: "قانون العمل - المرسوم السلطاني رقم ٥٣ / ٢٠٢٣"
-    url: https://faolex.fao.org/docs/pdf/oma222375.pdf
-    language: ar
-    kind: law
-    publisher: "Official Gazette No. 1504 (copy hosted by FAO FAOLEX)"
-    sha256: 320b05a76979a34ead1e8c786db8e24a3faa052980906af00c818b80d381ffcc
-
   - id: vision-2040-ar
     title: "وثيقة رؤية عُمان ٢٠٤٠"
     url: https://www.oman2040.om/2026-05-ar-doc.pdf
@@ -41,19 +33,3 @@ documents:
     sha256: 75ce51be657a0e100acb341ff24fc927800abf9ad20f1596393a000b8890c510
     # Cover artwork, and the acknowledgements and partners' logo page.
     skip_pages: [6, 49]
-
-  - id: nu-coe-handbook-2025
-    title: "NU College of Engineering Student Handbook 2025-2026"
-    url: https://nu.edu.om/engineering/assets/uploads/sites/2/2025/09/StudentHandbook-COE-2025-2026_-Final-Draft-14-Sept-25.pdf
-    language: en
-    kind: policy
-    publisher: "National University of Science and Technology"
-    sha256: c8bf2825512d29a2352180ab8dcb5cfea332c1e6e4ec4d32b793fe003bb21742
-
-  - id: nu-pharmacy-msc-handbook
-    title: "NU MSc Clinical Pharmacy Programme Handbook"
-    url: https://nu.edu.om/pharmacy/assets/uploads/sites/4/2024/05/ProgramHandBookMSC-ClinicalPharmacyA5-size.pdf
-    language: en
-    kind: policy
-    publisher: "National University of Science and Technology"
-    sha256: 150cb1398af2bf227830c92d44b9e37bdf987ffd21703f539ea823d6bbb13597
