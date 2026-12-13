@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-13
+
+Phase 3: retrieval core.
+
+### Added
+
+- Embedder interface returning dense and sparse vectors, with BGE-M3 run through
+  `transformers` (optional `embed` extra) and a deterministic fake embedder for tests and CI.
+- Local Qdrant index under `data/index/`, rebuilt atomically and tagged with the embedder
+  that built it.
+- Dense and sparse vector search, BM25 keyword search over normalised tokens with light Arabic
+  prefix stripping, and reciprocal rank fusion (k = 60).
+- `sanad index` and `sanad search`, printing each result's citation, heading and the methods
+  that found it. `--method` and `SANAD_SEARCH_METHODS` choose the search methods.
+
+### Changed
+
+- Chunk headings are embedded and indexed together with the chunk text.
+
+### Notes
+
+- Search uses dense vectors only by default. In eight hand-checked queries, fusing the lexical
+  methods with equal weight pushed correct Arabic articles for English questions from first
+  place to 13th-18th. This is a smoke test, not a benchmark; Phase 7 evaluates it properly.
+- Measured locally on 8 CPU threads: indexing 477 chunks took 436 s, a search takes about
+  0.2 s, and loading the model from cache took 30 s.
+
 ## [0.2.0] - 2026-12-13
 
 Phase 2: corpus and ingestion.
@@ -43,5 +70,6 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.3.0]: https://github.com/Talal-88/sanad/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Talal-88/sanad/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Talal-88/sanad/releases/tag/v0.1.0
