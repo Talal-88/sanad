@@ -21,6 +21,30 @@ Keyword search can't do this, because the words share no letters. Sanad uses a m
 embedding model (BGE-M3) that places Arabic and English text in the same meaning space, combines
 it with keyword search, and has a small local language model write a cited answer.
 
+## Development
+
+Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```powershell
+uv sync
+```
+
+```powershell
+uv run ruff check .
+```
+
+```powershell
+uv run ruff format --check .
+```
+
+```powershell
+uv run mypy
+```
+
+```powershell
+uv run pytest
+```
+
 ## Roadmap
 
 1. Setup
