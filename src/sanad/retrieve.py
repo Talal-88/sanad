@@ -1,47 +1,80 @@
-"""Hybrid retrieval: dense, sparse and BM25 search over the index, fused with RRF."""
+"""Retrieval over the index: any of dense, sparse and BM25 search, fused with RRF.
+
+Dense search is the default and the only method that matches across languages. Sparse and
+BM25 match tokens, so for an English question over an Arabic law they can only return English
+passages that share words with the question; in a small hand-checked test (eight queries) they
+pushed correct Arabic articles from first place to 13th-18th. They stay available for
+same-language keyword queries and for the evaluation in a later phase.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 
 from qdrant_client import QdrantClient
 
 from sanad.bm25 import BM25Index
+from sanad.config import SearchMethod
 from sanad.embed import Embedder
 from sanad.fusion import FusedHit, rrf
 from sanad.index import load_indexed_chunks, open_index
-from sanad.search import dense_search, sparse_search
+from sanad.search import Hit, dense_search, sparse_search
 
 CANDIDATES = 30
 """How many results each method contributes before fusion."""
+DEFAULT_METHODS: tuple[SearchMethod, ...] = ("dense",)
 
 
 class Retriever:
     """Searches one index. Use it as a context manager, or call :meth:`close`."""
 
     def __init__(
-        self, client: QdrantClient, embedder: Embedder, *, candidates: int = CANDIDATES
+        self,
+        client: QdrantClient,
+        embedder: Embedder,
+        *,
+        methods: Sequence[SearchMethod] = DEFAULT_METHODS,
+        candidates: int = CANDIDATES,
     ) -> None:
+        if not methods:
+            raise ValueError("at least one search method is needed")
         self._client = client
         self._embedder = embedder
+        self._methods = tuple(dict.fromkeys(methods))
         self._candidates = candidates
-        self._bm25 = BM25Index(load_indexed_chunks(client))
+        self._bm25 = BM25Index(load_indexed_chunks(client)) if "bm25" in methods else None
 
     @classmethod
-    def open(cls, index_dir: Path, embedder: Embedder, **kwargs: int) -> Retriever:
-        return cls(open_index(index_dir, embedder), embedder, **kwargs)
+    def open(
+        cls,
+        index_dir: Path,
+        embedder: Embedder,
+        *,
+        methods: Sequence[SearchMethod] = DEFAULT_METHODS,
+        candidates: int = CANDIDATES,
+    ) -> Retriever:
+        client = open_index(index_dir, embedder)
+        return cls(client, embedder, methods=methods, candidates=candidates)
+
+    @property
+    def methods(self) -> tuple[SearchMethod, ...]:
+        return self._methods
 
     def search(self, query: str, limit: int) -> list[FusedHit]:
         if not query.strip():
             return []
         (embedding,) = self._embedder.embed([query])
         n = self._candidates
-        rankings = {
-            "dense": dense_search(self._client, embedding.dense, n),
-            "sparse": sparse_search(self._client, embedding.sparse, n),
-            "bm25": self._bm25.search(query, n),
-        }
+        rankings: dict[str, list[Hit]] = {}
+        for method in self._methods:
+            if method == "dense":
+                rankings[method] = dense_search(self._client, embedding.dense, n)
+            elif method == "sparse":
+                rankings[method] = sparse_search(self._client, embedding.sparse, n)
+            elif self._bm25 is not None:
+                rankings[method] = self._bm25.search(query, n)
         return rrf(rankings)[:limit]
 
     def close(self) -> None:

@@ -10,7 +10,7 @@ import typer
 
 from sanad import __version__
 from sanad.bge import EmbedderUnavailableError
-from sanad.config import Settings, get_settings
+from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
 from sanad.index import IndexStateError, build_index
@@ -170,6 +170,19 @@ def index_chunks() -> None:
     )
 
 
+_METHODS: dict[str, SearchMethod] = {"dense": "dense", "sparse": "sparse", "bm25": "bm25"}
+
+
+def _parse_methods(names: list[str]) -> list[SearchMethod]:
+    unknown = [n for n in names if n not in _METHODS]
+    if unknown:
+        typer.echo(
+            f"unknown search method: {', '.join(unknown)} (use dense, sparse or bm25)", err=True
+        )
+        raise typer.Exit(code=2)
+    return [_METHODS[n] for n in names]
+
+
 def _snippet(text: str, width: int = 160) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= width else flat[: width - 1] + "…"
@@ -181,12 +194,19 @@ def search_index(
     limit: int | None = typer.Option(
         None, "--limit", "-k", min=1, max=50, help="Results to show. Default: top_k setting."
     ),
+    method: list[str] | None = typer.Option(  # noqa: B008
+        None,
+        "--method",
+        "-m",
+        help="dense, sparse or bm25 (repeatable). Default: search_methods setting.",
+    ),
 ) -> None:
     """Search the index and print the best matching passages with their citations."""
     settings = get_settings()
+    methods = _parse_methods(method) if method else settings.search_methods
     embedder = _load_embedder(settings.embedding_model)
     try:
-        retriever = Retriever.open(settings.index_dir, embedder)
+        retriever = Retriever.open(settings.index_dir, embedder, methods=methods)
     except IndexStateError as exc:
         typer.echo(f"[FAIL] {exc}", err=True)
         raise typer.Exit(code=1) from exc

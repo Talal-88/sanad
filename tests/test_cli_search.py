@@ -34,7 +34,7 @@ def test_index_then_search(data_dir: Path, sample_chunks: list[Chunk]) -> None:
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
     assert lines[0].startswith("1. handbook, pp. 7-8  [rrf ")
-    assert "dense #1" in lines[0]
+    assert lines[0].endswith("; dense #1]")
     assert lines[1] == "   Fees › Refunds"
     assert lines[3].startswith("2. ")
 
@@ -76,3 +76,14 @@ def test_missing_embed_extra_is_reported(
 def test_citation_formats() -> None:
     chunk = Chunk(id="x", doc_id="law", text="t", page_start=3, page_end=3, article="الأولى")
     assert chunk.citation == "law, Article الأولى, p. 3"
+
+
+def test_search_method_option(data_dir: Path, sample_chunks: list[Chunk]) -> None:
+    _write_jsonl(data_dir / "processed" / CHUNKS_FILE, (c.to_dict() for c in sample_chunks))
+    assert runner.invoke(app, ["index"]).exit_code == 0
+    result = runner.invoke(app, ["search", "attendance policy", "-m", "bm25", "-k", "1"])
+    assert result.exit_code == 0, result.output
+    assert result.output.startswith("1. handbook, p. 5  [rrf 0.0164; bm25 #1]")
+    result = runner.invoke(app, ["search", "leave", "-m", "fuzzy"])
+    assert result.exit_code == 2
+    assert "unknown search method: fuzzy" in result.output

@@ -123,6 +123,8 @@ winget install --id UB-Mannheim.TesseractOCR
   included.
 - Where the Gazette PDF draws a glyph with no character mapping at all, the letter cannot be
   recovered (for example "الاطلاع" extracts as "لاطلاع").
+- Some policy headings keep a sibling heading in their path, for example a Vision 2040
+  section under "الرفاه والحماية الاجتماعيَّة › التنويع الاقتصادي والاستدامة المالية".
 - The NU College of Engineering handbook is marked "Final Draft" by its publisher. A few of its
   pages, and the cover pages of the Vision documents, are scanned images that need OCR.
 
@@ -149,6 +151,10 @@ uv run sanad search "notice period before ending an employment contract"
 Each result shows its citation (document, article, pages), its heading, and which search
 methods found it.
 
+On the development machine (8 CPU threads, no GPU), indexing the 477 chunks took 436 s and a
+search takes about 0.2 s once the model is loaded. Loading the model from the local cache
+took 30 s.
+
 ### How retrieval works
 
 1. **Embedding.** Each chunk, with its heading, gets two vectors from BGE-M3: a dense vector
@@ -157,12 +163,26 @@ methods found it.
 2. **Index.** Chunks and vectors are stored in [Qdrant](https://qdrant.tech) running embedded
    in the process, under `data/index/`. No server is needed. The index records which model
    built it, and search refuses to use an index built by a different model.
-3. **Three searches.** A query runs a dense search, a sparse search, and a BM25 keyword search
-   over normalised tokens. BM25 strips attached Arabic articles and prepositions, so "عامل"
-   matches "العامل" and "للعامل".
-4. **Fusion.** The three rankings are combined with reciprocal rank fusion (RRF, k = 60):
-   each method gives a chunk `1 / (60 + rank)`. A passage that several methods agree on rises
-   to the top, and no score scales need tuning.
+3. **Search.** By default a query runs a dense search only. Sparse search and a BM25 keyword
+   search over normalised tokens are also built in (BM25 strips attached Arabic articles and
+   prepositions, so "عامل" matches "العامل" and "للعامل"). Turn them on per query with
+   `--method`, or for every query with `SANAD_SEARCH_METHODS`:
+
+   ```powershell
+   uv run sanad search "attendance policy" --method dense --method bm25
+   ```
+
+4. **Fusion.** When several methods run, their rankings are combined with reciprocal rank
+   fusion (RRF, k = 60): each method gives a chunk `1 / (60 + rank)`, and the sums decide the
+   order.
+
+**Why dense only by default.** Sparse and BM25 match tokens, so they cannot match an English
+question to an Arabic article. Instead they return English passages that share words like
+"leave" or "days". In a small check of eight hand-picked queries, fusing all three methods with
+equal weight pushed the correct Labour Law article for each English question from first place
+(dense alone) to between 13th and 18th. Dense search alone ranked a correct passage first for 7
+of the 8 queries. Eight queries is a smoke test, not a benchmark; the evaluation phase measures
+this properly.
 
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.
