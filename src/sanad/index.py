@@ -51,7 +51,7 @@ def point_id(chunk_id: str) -> str:
 
 
 def _points(chunks: Sequence[Chunk], embedder: Embedder) -> list[models.PointStruct]:
-    embeddings = embedder.embed([c.text for c in chunks])
+    embeddings = embedder.embed([c.search_text for c in chunks])
     return [
         models.PointStruct(
             id=point_id(chunk.id),

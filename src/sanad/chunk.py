@@ -53,6 +53,11 @@ class Chunk:
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
+    @property
+    def search_text(self) -> str:
+        """What gets embedded and keyword-indexed: the heading gives a passage its context."""
+        return f"{self.heading}\n{self.text}" if self.heading else self.text
+
 
 @dataclass(frozen=True)
 class _PageLine:

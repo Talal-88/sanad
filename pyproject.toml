@@ -18,6 +18,7 @@ dependencies = [
     "pymupdf>=1.25",
     "pyyaml>=6.0",
     "qdrant-client>=1.12",
+    "rank-bm25>=0.2.2",
     "typer>=0.15",
 ]
 
@@ -69,8 +70,16 @@ files = ["src", "tests"]
 untyped_calls_exclude = ["pymupdf"]
 
 [[tool.mypy.overrides]]
-# The optional embed extra is not installed in CI; treat it as untyped everywhere.
-module = ["torch", "torch.*", "transformers", "transformers.*", "huggingface_hub", "huggingface_hub.*"]
+# Untyped libraries, and the optional embed extra that CI does not install.
+module = [
+    "rank_bm25",
+    "torch",
+    "torch.*",
+    "transformers",
+    "transformers.*",
+    "huggingface_hub",
+    "huggingface_hub.*",
+]
 follow_imports = "skip"
 ignore_missing_imports = true
 
