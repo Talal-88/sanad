@@ -16,6 +16,8 @@ from sanad.normalize import clean_text
 
 MAX_CHARS = 1500
 """Longer articles or sections are split on line boundaries into parts of about this size."""
+MIN_CHARS = 200
+"""Shorter policy sections are merged with the next one."""
 
 _ARABIC_DIGITS = str.maketrans({chr(0x0660 + i): str(i) for i in range(10)})
 _PAGE_NUMBER = re.compile(r"^[\s\-–—|]*(page\s*)?[0-9٠-٩]+[\s\-–—|]*$", re.IGNORECASE)
@@ -26,6 +28,12 @@ _ARTICLE = re.compile(
     r"|article\s*\(?\s*(?P<en>\d+)\s*\)?)\s*[:.]?$",
     re.IGNORECASE,
 )
+# Table-of-contents entries: "Section 2. Academic Rules ........ 18"
+_TOC_ENTRY = re.compile(r"(?:\.\s?){4,}\s*[0-9٠-٩]+\s*$")
+# "1.25 Visitors to Campus", "ix. Textbooks", "2) Fees", "A. General"
+_NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*\.?|[ivxlc]+\.|[A-Z]\.|\d+\))\s+\S", re.IGNORECASE)
+MAX_HEADING_CHARS = 90
+
 # "الباب الأول", "الفصل الثاني", "Chapter 2", "Part One"
 _DIVISION = re.compile(r"^(?:الباب|الفصل|chapter|part)\s+\S+$", re.IGNORECASE)
 
@@ -76,10 +84,35 @@ def content_lines(pages: list[Page]) -> list[_PageLine]:
     for page in pages:
         for line in page.lines:
             text = clean_text(line.text)
-            if not text or _PAGE_NUMBER.match(text) or text in boilerplate:
+            if (
+                not text
+                or _PAGE_NUMBER.match(text)
+                or _TOC_ENTRY.search(text)
+                or text in boilerplate
+            ):
                 continue
             out.append(_PageLine(page.number, text, line.font_size, line.bold))
     return out
+
+
+def body_font_size(lines: list[_PageLine]) -> float:
+    """The font size that carries the most text: the size of ordinary body text."""
+    weight: Counter[float] = Counter()
+    for line in lines:
+        weight[line.font_size] += len(line.text)
+    return weight.most_common(1)[0][0] if weight else 0.0
+
+
+def is_heading(line: _PageLine, body_size: float) -> bool:
+    """A short line set larger than the body text, or a bold numbered line like "1.25 Fees"."""
+    text = line.text
+    if len(text) > MAX_HEADING_CHARS or text.endswith((".", "،", ",", ";", ":")):
+        return False
+    if sum(ch.isalpha() for ch in text) < 3:
+        return False
+    if line.font_size >= body_size + 1.5:
+        return True
+    return line.bold and line.font_size >= body_size and bool(_NUMBERED.match(text))
 
 
 def _split_long(lines: list[_PageLine]) -> Iterator[list[_PageLine]]:
@@ -120,6 +153,104 @@ def _make_chunks(
             article=article,
             heading=heading,
         )
+
+
+def chunk_sections(doc_id: str, pages: list[Page]) -> list[Chunk]:
+    """Split a policy or strategy document into one chunk per section.
+
+    Headings are found by font size and numbering (see :func:`is_heading`). Their nesting
+    follows font size: a heading closes every open heading of the same or a smaller size, so
+    "Section 2 › 2.1 Attendance" is recovered without relying on numbering. A heading set over
+    two lines is joined. Headings with no text under them only add context to the next one.
+    """
+    lines = content_lines(pages)
+    body_size = body_font_size(lines)
+    lines = _drop_index_pages(lines, body_size)
+    chunks: list[Chunk] = []
+    stack: list[tuple[float, str]] = []  # (font size, heading text), outermost first
+    leaf: _PageLine | None = None
+    current: list[_PageLine] = []
+    count = 0
+
+    def flush() -> None:
+        nonlocal count
+        if not current:
+            return
+        count += 1
+        path = " › ".join(text for _, text in stack) or None
+        lead = stack[-1][1] if stack else None
+        chunks.extend(
+            _make_chunks(
+                doc_id, f"{doc_id}:s{count:03d}", current, article=None, heading=path, lead=lead
+            )
+        )
+
+    for line in lines:
+        if not is_heading(line, body_size):
+            current.append(line)
+            continue
+        joins_previous = (
+            leaf is not None
+            and not current
+            and leaf.page == line.page
+            and leaf.font_size == line.font_size
+            and stack
+        )
+        if joins_previous:
+            size, text = stack.pop()
+            stack.append((size, f"{text} {line.text}"))
+        else:
+            flush()
+            current = []
+            while stack and stack[-1][0] <= line.font_size:
+                stack.pop()
+            stack.append((line.font_size, line.text))
+        leaf = line
+    flush()
+    return _merge_small(chunks)
+
+
+def _drop_index_pages(lines: list[_PageLine], body_size: float) -> list[_PageLine]:
+    """Drop pages that are mostly heading-sized lines: an index without dot leaders."""
+    by_page: dict[int, list[_PageLine]] = {}
+    for line in lines:
+        by_page.setdefault(line.page, []).append(line)
+    index_pages = {
+        page
+        for page, page_lines in by_page.items()
+        if (heads := sum(is_heading(ln, body_size) for ln in page_lines)) >= 6
+        and heads >= 0.6 * len(page_lines)
+    }
+    return [line for line in lines if line.page not in index_pages]
+
+
+def _merge_small(chunks: list[Chunk]) -> list[Chunk]:
+    """Merge a chunk shorter than MIN_CHARS into the next one when they fit together.
+
+    Infographic pages break into many headed boxes of a few words each; alone, each is too
+    short to retrieve well.
+    """
+    merged: list[Chunk] = []
+    for chunk in chunks:
+        prev = merged[-1] if merged else None
+        if (
+            prev is not None
+            and len(prev.text) < MIN_CHARS
+            and len(prev.text) + len(chunk.text) < MAX_CHARS
+            and chunk.page_start <= prev.page_end + 1
+        ):
+            merged[-1] = Chunk(
+                id=prev.id,
+                doc_id=prev.doc_id,
+                text=f"{prev.text}\n{chunk.text}",
+                page_start=prev.page_start,
+                page_end=chunk.page_end,
+                article=None,
+                heading=prev.heading,
+            )
+        else:
+            merged.append(chunk)
+    return merged
 
 
 def chunk_law(doc_id: str, pages: list[Page]) -> list[Chunk]:
