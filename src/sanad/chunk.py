@@ -53,6 +53,23 @@ class Chunk:
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
+    @property
+    def search_text(self) -> str:
+        """What gets embedded and keyword-indexed: the heading gives a passage its context."""
+        return f"{self.heading}\n{self.text}" if self.heading else self.text
+
+    @property
+    def citation(self) -> str:
+        """Short reference: "labour-law-2023, Article 38, p. 18" or "handbook, pp. 7-8"."""
+        parts = [self.doc_id]
+        if self.article:
+            parts.append(f"Article {self.article}")
+        if self.page_start == self.page_end:
+            parts.append(f"p. {self.page_start}")
+        else:
+            parts.append(f"pp. {self.page_start}-{self.page_end}")
+        return ", ".join(parts)
+
 
 @dataclass(frozen=True)
 class _PageLine:

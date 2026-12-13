@@ -14,6 +14,7 @@ from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+SearchMethod = Literal["dense", "sparse", "bm25"]
 
 
 class Settings(BaseSettings):
@@ -35,6 +36,11 @@ class Settings(BaseSettings):
     # Retrieval
     embedding_model: str = Field(default="BAAI/bge-m3", description="Hugging Face model id.")
     top_k: int = Field(default=8, ge=1, le=50, description="Passages passed to the LLM.")
+    search_methods: list[SearchMethod] = Field(
+        default=["dense"],
+        min_length=1,
+        description="Rankings fused by RRF. Lexical methods hurt cross-lingual queries.",
+    )
 
     # Generation
     ollama_url: HttpUrl = Field(default=HttpUrl("http://localhost:11434"))

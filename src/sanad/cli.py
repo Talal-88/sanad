@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 import httpx
 import typer
 
 from sanad import __version__
-from sanad.config import Settings, get_settings
+from sanad.bge import EmbedderUnavailableError
+from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
-from sanad.ingest import CHUNKS_FILE, IngestError, ingest
+from sanad.embed import Embedder, make_embedder
+from sanad.index import IndexStateError, build_index
+from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
 from sanad.ocr import available_languages, find_tessdata
+from sanad.retrieve import Retriever
 from sanad.sources import load_sources
 
 app = typer.Typer(
@@ -134,6 +139,89 @@ def ingest_sources(
 
 def _page_list(pages: list[int]) -> str:
     return ", ".join(str(p) for p in pages)
+
+
+def _load_embedder(model: str) -> Embedder:
+    try:
+        return make_embedder(model)
+    except EmbedderUnavailableError as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("index")
+def index_chunks() -> None:
+    """Embed the ingested chunks and build the search index."""
+    settings = get_settings()
+    try:
+        chunks = load_chunks(settings.processed_dir)
+    except FileNotFoundError as exc:
+        typer.echo("[FAIL] no chunks found; run `sanad ingest` first", err=True)
+        raise typer.Exit(code=1) from exc
+
+    embedder = _load_embedder(settings.embedding_model)
+    started = time.perf_counter()
+    with typer.progressbar(length=len(chunks), label="embedding", file=None) as bar:
+        meta = build_index(chunks, embedder, settings.index_dir, progress=bar.update)
+    elapsed = time.perf_counter() - started
+    typer.echo(
+        f"indexed {meta.chunks} chunks with {meta.model} ({meta.dim} dims) "
+        f"in {elapsed:.1f} s to {settings.index_dir}"
+    )
+
+
+_METHODS: dict[str, SearchMethod] = {"dense": "dense", "sparse": "sparse", "bm25": "bm25"}
+
+
+def _parse_methods(names: list[str]) -> list[SearchMethod]:
+    unknown = [n for n in names if n not in _METHODS]
+    if unknown:
+        typer.echo(
+            f"unknown search method: {', '.join(unknown)} (use dense, sparse or bm25)", err=True
+        )
+        raise typer.Exit(code=2)
+    return [_METHODS[n] for n in names]
+
+
+def _snippet(text: str, width: int = 160) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= width else flat[: width - 1] + "…"
+
+
+@app.command("search")
+def search_index(
+    query: str = typer.Argument(..., help="Question or keywords, in Arabic or English."),
+    limit: int | None = typer.Option(
+        None, "--limit", "-k", min=1, max=50, help="Results to show. Default: top_k setting."
+    ),
+    method: list[str] | None = typer.Option(  # noqa: B008
+        None,
+        "--method",
+        "-m",
+        help="dense, sparse or bm25 (repeatable). Default: search_methods setting.",
+    ),
+) -> None:
+    """Search the index and print the best matching passages with their citations."""
+    settings = get_settings()
+    methods = _parse_methods(method) if method else settings.search_methods
+    embedder = _load_embedder(settings.embedding_model)
+    try:
+        retriever = Retriever.open(settings.index_dir, embedder, methods=methods)
+    except IndexStateError as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    with retriever:
+        hits = retriever.search(query, limit or settings.top_k)
+    if not hits:
+        typer.echo("no matching passages")
+        return
+    for n, hit in enumerate(hits, start=1):
+        found_by = ", ".join(f"{name} #{rank}" for name, rank in hit.ranks.items())
+        typer.echo(f"{n}. {hit.chunk.citation}  [rrf {hit.score:.4f}; {found_by}]")
+        if hit.chunk.heading:
+            typer.echo(f"   {hit.chunk.heading}")
+        typer.echo(f"   {_snippet(hit.chunk.text)}")
 
 
 @app.command()

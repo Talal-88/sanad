@@ -17,11 +17,20 @@ dependencies = [
     "pydantic-settings>=2.6",
     "pymupdf>=1.25",
     "pyyaml>=6.0",
+    "qdrant-client>=1.12",
+    "rank-bm25>=0.2.2",
     "typer>=0.15",
 ]
 
 [project.scripts]
 sanad = "sanad.cli:app"
+
+[project.optional-dependencies]
+embed = [
+    "huggingface-hub>=0.26",
+    "torch>=2.6",
+    "transformers>=4.45",
+]
 
 [dependency-groups]
 dev = [
@@ -59,6 +68,20 @@ mypy_path = "src"
 files = ["src", "tests"]
 # PyMuPDF ships only partial type hints.
 untyped_calls_exclude = ["pymupdf"]
+
+[[tool.mypy.overrides]]
+# Untyped libraries, and the optional embed extra that CI does not install.
+module = [
+    "rank_bm25",
+    "torch",
+    "torch.*",
+    "transformers",
+    "transformers.*",
+    "huggingface_hub",
+    "huggingface_hub.*",
+]
+follow_imports = "skip"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

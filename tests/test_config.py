@@ -41,3 +41,12 @@ def test_rejects_invalid_top_k(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SANAD_TOP_K", "0")
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_search_methods_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().search_methods == ["dense"]
+    monkeypatch.setenv("SANAD_SEARCH_METHODS", '["dense", "bm25"]')
+    assert Settings().search_methods == ["dense", "bm25"]
+    monkeypatch.setenv("SANAD_SEARCH_METHODS", '["fuzzy"]')
+    with pytest.raises(ValidationError):
+        Settings()

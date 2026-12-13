@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from sanad.chunk import Chunk
+from sanad.embed import FakeEmbedder
+from sanad.index import (
+    COLLECTION,
+    IndexStateError,
+    build_index,
+    load_indexed_chunks,
+    open_index,
+    point_id,
+    read_meta,
+)
+
+
+def test_point_id_is_stable_and_unique() -> None:
+    assert point_id("law:art-38") == point_id("law:art-38")
+    assert point_id("law:art-38") != point_id("law:art-39")
+
+
+def test_build_and_reopen_index(tmp_path: Path, sample_chunks: list[Chunk]) -> None:
+    embedder = FakeEmbedder()
+    seen: list[int] = []
+    meta = build_index(sample_chunks, embedder, tmp_path, batch_size=3, progress=seen.append)
+
+    assert seen == [3, 1]
+    assert meta.chunks == 4
+    assert json.loads((tmp_path / "index.json").read_text("utf-8")) == {
+        "model": "fake",
+        "dim": 64,
+        "chunks": 4,
+    }
+    assert not (tmp_path / "qdrant.tmp").exists()
+
+    client = open_index(tmp_path, embedder)
+    try:
+        assert client.count(COLLECTION).count == 4
+        stored = sorted(load_indexed_chunks(client), key=lambda c: c.id)
+    finally:
+        client.close()
+    assert stored == sorted(sample_chunks, key=lambda c: c.id)
+
+
+def test_rebuild_replaces_old_index(tmp_path: Path, sample_chunks: list[Chunk]) -> None:
+    embedder = FakeEmbedder()
+    build_index(sample_chunks, embedder, tmp_path)
+    build_index(sample_chunks[:2], embedder, tmp_path)
+    client = open_index(tmp_path, embedder)
+    try:
+        assert client.count(COLLECTION).count == 2
+    finally:
+        client.close()
+    assert read_meta(tmp_path).chunks == 2
+
+
+def test_missing_index_is_reported(tmp_path: Path) -> None:
+    with pytest.raises(IndexStateError, match="sanad index"):
+        open_index(tmp_path, FakeEmbedder())
+
+
+def test_mismatched_embedder_is_rejected(tmp_path: Path, sample_chunks: list[Chunk]) -> None:
+    build_index(sample_chunks, FakeEmbedder(dim=64), tmp_path)
+    with pytest.raises(IndexStateError, match="built with fake"):
+        open_index(tmp_path, FakeEmbedder(dim=32))
+
+
+def test_empty_chunk_list_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(IndexStateError, match="sanad ingest"):
+        build_index([], FakeEmbedder(), tmp_path)
