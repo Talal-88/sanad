@@ -126,6 +126,47 @@ winget install --id UB-Mannheim.TesseractOCR
 - The NU College of Engineering handbook is marked "Final Draft" by its publisher. A few of its
   pages, and the cover pages of the Vision documents, are scanned images that need OCR.
 
+## Search
+
+Retrieval uses [BGE-M3](https://huggingface.co/BAAI/bge-m3), a multilingual embedding model.
+Its libraries are an optional extra, and the model (about 2.3 GB) downloads from Hugging Face
+the first time it is used:
+
+```powershell
+uv sync --extra embed
+```
+
+Build the index from the ingested chunks, then search it in either language:
+
+```powershell
+uv run sanad index
+```
+
+```powershell
+uv run sanad search "notice period before ending an employment contract"
+```
+
+Each result shows its citation (document, article, pages), its heading, and which search
+methods found it.
+
+### How retrieval works
+
+1. **Embedding.** Each chunk, with its heading, gets two vectors from BGE-M3: a dense vector
+   that captures meaning across Arabic and English, and a sparse vector of learned token
+   weights that rewards exact terms.
+2. **Index.** Chunks and vectors are stored in [Qdrant](https://qdrant.tech) running embedded
+   in the process, under `data/index/`. No server is needed. The index records which model
+   built it, and search refuses to use an index built by a different model.
+3. **Three searches.** A query runs a dense search, a sparse search, and a BM25 keyword search
+   over normalised tokens. BM25 strips attached Arabic articles and prepositions, so "عامل"
+   matches "العامل" and "للعامل".
+4. **Fusion.** The three rankings are combined with reciprocal rank fusion (RRF, k = 60):
+   each method gives a chunk `1 / (60 + rank)`. A passage that several methods agree on rises
+   to the top, and no score scales need tuning.
+
+Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
+never download the model.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
