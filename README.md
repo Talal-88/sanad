@@ -1,5 +1,8 @@
 # Sanad (سند)
 
+[![CI](https://github.com/Talal-88/sanad/actions/workflows/ci.yml/badge.svg)](https://github.com/Talal-88/sanad/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Cross-lingual question answering over Omani public documents, with exact citations.
 
 Ask a question in Arabic or English. Sanad finds the relevant passages in official documents,
@@ -20,6 +23,62 @@ An English question has to find the right passage in an Arabic document, and the
 Keyword search can't do this, because the words share no letters. Sanad uses a multilingual
 embedding model (BGE-M3) that places Arabic and English text in the same meaning space, combines
 it with keyword search, and has a small local language model write a cited answer.
+
+## Development
+
+Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```powershell
+uv sync
+```
+
+```powershell
+uv run ruff check .
+```
+
+```powershell
+uv run ruff format --check .
+```
+
+```powershell
+uv run mypy
+```
+
+```powershell
+uv run pytest
+```
+
+GitHub Actions runs the same checks on Python 3.11 and 3.12 for every pull request and every
+push to `main`.
+
+## Usage
+
+```powershell
+uv run sanad --version
+```
+
+Show the active settings:
+
+```powershell
+uv run sanad config
+```
+
+Check that Ollama is running and the configured model has been pulled:
+
+```powershell
+uv run sanad doctor
+```
+
+## Configuration
+
+Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
+project root. Copy the example to start:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+See [.env.example](.env.example) for every setting and its default.
 
 ## Roadmap
 
