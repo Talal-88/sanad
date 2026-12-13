@@ -15,6 +15,7 @@ classifiers = [
 dependencies = [
     "httpx>=0.28",
     "pydantic-settings>=2.6",
+    "pymupdf>=1.25",
     "pyyaml>=6.0",
     "typer>=0.15",
 ]
@@ -54,6 +55,8 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 files = ["src", "tests"]
+# PyMuPDF ships only partial type hints.
+untyped_calls_exclude = ["pymupdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
