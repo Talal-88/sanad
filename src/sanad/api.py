@@ -33,7 +33,7 @@ from sanad.config import Settings, get_settings
 from sanad.embed import make_embedder
 from sanad.fusion import FusedHit
 from sanad.index import read_meta
-from sanad.llm import LLM, LLMError, OllamaStatus, check_ollama, make_llm
+from sanad.llm import LLM, Cancellable, LLMError, OllamaStatus, check_ollama, make_llm
 from sanad.retrieve import Retriever
 from sanad.sources import load_sources
 
@@ -180,23 +180,49 @@ def _event_sse(event: Event) -> str:
     return sse("thinking", {"text": event.text})
 
 
+class _Steps:
+    """Steps through the pipeline from worker threads, one event at a time.
+
+    A step that waits on the model can be abandoned. The lock makes :meth:`close` wait until
+    that step returns, and a step that only starts after the close does nothing.
+    """
+
+    def __init__(self, events: Iterator[Event]) -> None:
+        self._events = events
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def next(self) -> Event | None:
+        with self._lock:
+            return None if self._closed else next(self._events, None)
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            _close(self._events)
+
+
 async def event_stream(
-    answerer: Answerer, question: str, slot: threading.Lock
+    answerer: Answerer, question: str, slot: threading.Lock, llm: object = None
 ) -> AsyncIterator[str]:
     """Stream one answer as events: ``sources``, ``thinking``, ``text``, then ``done``.
 
     Any failure ends the stream with an ``error`` event instead. The pipeline blocks (it waits
-    on the embedding model and on Ollama), so each step runs in a worker thread. When the
-    client goes away the pipeline is closed, which closes the request to Ollama and stops the
-    generation.
+    on the embedding model and on Ollama), so each step runs in a worker thread.
+
+    When the client goes away, this task is cancelled. Ollama may be in the middle of reading
+    the prompt, which sends nothing for a minute or more, so the step waiting on it is
+    abandoned rather than awaited, and ``llm`` (when it is :class:`Cancellable`) is told to
+    stop. The slot is freed once the pipeline has closed.
     """
     if not slot.acquire(blocking=False):
         yield sse("error", {"code": "busy", "message": BUSY_MESSAGE})
         return
-    events: Iterator[Event] = answerer.stream(question)
+    steps = _Steps(answerer.stream(question))
+    model = llm if isinstance(llm, Cancellable) else None
     try:
         while True:
-            event = await anyio.to_thread.run_sync(next, events, None)
+            event = await anyio.to_thread.run_sync(steps.next, abandon_on_cancel=True)
             if event is None:
                 break
             yield _event_sse(event)
@@ -204,10 +230,14 @@ async def event_stream(
         yield sse("error", {"code": "llm", "message": str(exc)})
     finally:
         try:
-            # A disconnect cancels this task; the shield lets the close finish regardless.
+            # The shield lets the close finish although this task is being cancelled.
             with anyio.CancelScope(shield=True):
-                await anyio.to_thread.run_sync(_close, events)
+                if model is not None:
+                    model.cancel()  # does nothing to a reply that has already ended
+                await anyio.to_thread.run_sync(steps.close)
         finally:
+            if model is not None:
+                model.resume()
             slot.release()
 
 
@@ -266,7 +296,7 @@ def create_app(
         svc = _services(request)
         answerer = Answerer(svc.retriever, svc.llm, top_k=body.limit or svc.top_k)
         return StreamingResponse(
-            event_stream(answerer, body.question, request.app.state.generation),
+            event_stream(answerer, body.question, request.app.state.generation, svc.llm),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )

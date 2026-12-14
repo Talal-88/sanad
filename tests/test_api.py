@@ -4,16 +4,26 @@ import json
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
 import uvicorn
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sanad import __version__
-from sanad.api import Document, LockedSearcher, Services, create_app, load_services
+from sanad.answer import Event, Thinking
+from sanad.api import (
+    Document,
+    LockedSearcher,
+    Services,
+    _Steps,
+    create_app,
+    load_services,
+)
 from sanad.chunk import Chunk
 from sanad.config import Settings
 from sanad.embed import FakeEmbedder
@@ -200,12 +210,9 @@ class SlowLLM:
         """Nothing to release."""
 
 
-def test_client_disconnect_closes_the_pipeline_and_frees_the_slot(
-    make_client: MakeClient,
-) -> None:
-    # Disconnects only happen over a real socket, so this runs uvicorn on a free port.
-    llm = SlowLLM()
-    app = make_client(llm).app
+@contextmanager
+def _running(app: FastAPI) -> Iterator[str]:
+    """Run the app in uvicorn on a free port; disconnects only happen over a real socket."""
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -215,23 +222,86 @@ def test_client_disconnect_closes_the_pipeline_and_frees_the_slot(
             assert time.monotonic() < deadline, "server did not start"
             time.sleep(0.02)
         port = server.servers[0].sockets[0].getsockname()[1]
-        url = f"http://127.0.0.1:{port}/api/ask"
-
-        with httpx.Client(timeout=10) as http:
-            with http.stream("POST", url, json={"question": "fees"}) as response:
-                texts = 0
-                for line in response.iter_lines():
-                    texts += line == "event: text"
-                    if texts == 3:
-                        break
-            assert llm.closed.wait(5), "the pipeline was not closed"
-            deadline = time.monotonic() + 5
-            while app.state.generation.locked():  # type: ignore[attr-defined]
-                assert time.monotonic() < deadline, "the slot was not freed"
-                time.sleep(0.02)
+        yield f"http://127.0.0.1:{port}/api/ask"
     finally:
         server.should_exit = True
         thread.join(5)
+
+
+def _wait_until_free(app: FastAPI, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while app.state.generation.locked():
+        assert time.monotonic() < deadline, "the slot was not freed"
+        time.sleep(0.02)
+
+
+def test_client_disconnect_closes_the_pipeline_and_frees_the_slot(
+    make_client: MakeClient,
+) -> None:
+    llm = SlowLLM()
+    app = cast(FastAPI, make_client(llm).app)
+    with _running(app) as url, httpx.Client(timeout=10) as http:
+        with http.stream("POST", url, json={"question": "fees"}) as response:
+            texts = 0
+            for line in response.iter_lines():
+                texts += line == "event: text"
+                if texts == 3:
+                    break
+        assert llm.closed.wait(5), "the pipeline was not closed"
+        _wait_until_free(app, 5)
+
+
+class ReadingLLM:
+    """Sends nothing until it is cancelled, as Ollama does while it reads a long prompt."""
+
+    def __init__(self) -> None:
+        self._cancelled = threading.Event()
+        self.cancels = 0
+
+    @property
+    def name(self) -> str:
+        return "reading"
+
+    def stream(self, messages: Sequence[Message]) -> Iterator[Delta]:
+        if not self._cancelled.wait(30):  # far longer than the test waits
+            yield Delta(text="Too late [1].")
+
+    def cancel(self) -> None:
+        self.cancels += 1
+        self._cancelled.set()
+
+    def resume(self) -> None:
+        self._cancelled.clear()
+
+    def close(self) -> None:
+        """Nothing to release."""
+
+
+def test_stopping_while_the_model_reads_stops_it_and_frees_the_slot_at_once(
+    make_client: MakeClient,
+) -> None:
+    llm = ReadingLLM()
+    app = cast(FastAPI, make_client(llm).app)
+    with _running(app) as url, httpx.Client(timeout=10) as http:
+        # Asking again right after stopping must not be refused as busy.
+        for _ in range(2):
+            with http.stream("POST", url, json={"question": "fees"}) as response:
+                assert next(response.iter_lines()) == "event: sources"
+            _wait_until_free(app, 3)
+    assert llm.cancels == 2
+
+
+def test_a_step_that_starts_after_the_close_does_nothing() -> None:
+    advanced: list[int] = []
+
+    def pipeline() -> Iterator[Event]:
+        advanced.append(1)
+        yield Thinking("never seen")
+
+    steps = _Steps(pipeline())
+    steps.close()
+    assert steps.next() is None
+    assert advanced == []
 
 
 def test_load_services_from_settings(tmp_path: Path, sample_chunks: list[Chunk]) -> None:
