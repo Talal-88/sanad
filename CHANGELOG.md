@@ -4,6 +4,51 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-14
+
+Phase 6: polish.
+
+### Added
+
+- The indicator tables (24 pages, both documents) are rebuilt from the boxes drawn behind
+  their headers and row names, and each row becomes one line that keeps the indicator with
+  its values and column names, in reading order for Arabic and English.
+- `sanad index` records a fingerprint of the chunks it indexed. `sanad search`, `sanad ask`
+  and `sanad serve` warn when the ingested chunks have changed since, or when the index was
+  built by an older version, and `sanad doctor` reports the state of the index.
+
+### Changed
+
+- Extracted lines keep their positions; text drawn twice is dropped, and a line with a wide
+  gap is split in two.
+- Heading paths now name the priority or section of every chunk. The body size is measured
+  per page; multi-line headings are joined by position; a heading stored after its text is
+  read first; headings repeated on many pages ("Performance Indicators") are labels; sibling
+  headings set 2 pt apart are one level; title pages start a new part; running footers are
+  found in the page margins; and labels and numbers inside figures are no longer taken for
+  headings.
+
+### Fixed
+
+- Whole pages of text were dropped as if they were an index, because 11 pt text counted as
+  heading-sized against a 9 pt body: in English the Royal Directives, the vision statement,
+  parts of the address by His Majesty, the introduction and the closing chapter (pages 7, 8,
+  11, 12, 14 and 44), and in Arabic pages 6 and 14.
+- An answer gave 40% as the target for the non-oil share of GDP, a figure from another row
+  of a table that was extracted column by column. Asked again, it gives no figure, and
+  questions about table figures (non-oil share, public debt, Global Innovation Index) were
+  answered with the right values.
+
+### Upgrading
+
+- Run `sanad ingest` and `sanad index` again: the chunks have changed.
+
+### Notes
+
+- Measured on both documents against 0.5.0: chunks on the priority pages that name their
+  priority went from 9 of 39 to 37 of 37 (Arabic) and 32 of 56 to 42 of 42 (English), and
+  page text found in no chunk from 873 to 71 characters (Arabic) and 6,385 to 18 (English).
+
 ## [0.5.0] - 2026-12-14
 
 Phase 5: API and web UI.
@@ -153,6 +198,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.6.0]: https://github.com/Talal-88/sanad/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Talal-88/sanad/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Talal-88/sanad/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Talal-88/sanad/releases/tag/v0.3.1
