@@ -120,17 +120,30 @@ every page under `data/processed/pages/`.
 
 ### How ingestion works
 
-1. **Extraction** (PyMuPDF) reads each page with the position of every character.
-2. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
+1. **Extraction** (PyMuPDF) reads each page with the position of every character, and every
+   line keeps its position on the page. Text drawn twice in the same place (a shadow effect)
+   is read once, and a line is split where four font sizes of empty space separate its
+   characters, which happens when a PDF stores two table cells on the same baseline.
+2. **Tables.** The 24 indicator tables (Arabic and English pages 21 to 43) store their text
+   column by column: every indicator name, then every baseline value, then every target.
+   `sanad.tables` finds them from the boxes drawn behind their column headers and indicator
+   names, and rewrites each row as one line that keeps every value with its indicator and its
+   column: "Oil/Non-Oil Share of GDP | Baseline Values: Oil: 39% Non-Oil: 61% (2017) |
+   2030 Target: 16.1% 83.9% | 2040 Target: 8.4% 91.6%". Text set across several columns
+   names all of them ("2030 Target, 2040 Target: Does not Exceed 60%"). On both documents it
+   finds exactly these 24 tables, with all 136 rows, and nothing else; the diagram of the
+   national priorities, also boxes in rows and columns, is told apart because its boxes are
+   about as tall as they are wide, where table cells are at least 2.5 times wider than tall.
+3. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
    out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words are
    drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions; it repairs
    this damage in the Arabic Vision 2040 document.
-3. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
+4. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
    English) when it is installed, and are reported as skipped when it is not.
-4. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
+5. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
    a stronger form (no diacritics, unified alef/yaa/taa marbuta, Western digits) is used only
    for keyword matching.
-5. **Chunking.** Documents are split by heading, found from font size and numbering, and each
+6. **Chunking.** Documents are split by heading, found from font size and numbering, and each
    chunk keeps its heading path ("أولوياتنا الوطنية › التنويع الاقتصادي والاستدامة المالية").
    Running headers, page numbers and tables of contents are removed. Every chunk records its
    document, heading and page range, which is what citations use. (Splitting legal texts by
@@ -145,6 +158,12 @@ winget install --id UB-Mannheim.TesseractOCR
 ### Known limitations
 
 - Where a PDF draws a glyph with no character mapping at all, the letter cannot be recovered.
+- Only tables drawn with a box behind each header and each row name are rebuilt. Figures in
+  infographics, such as the Arabic overview on pages 10 and 11, still come out as separate
+  labels and numbers.
+- A few Arabic table cells are stored oddly in the PDF itself. On Arabic page 31 the 2030
+  deficit target holds the digits 1 and 7 at the same position, and comes out as "%7-1 عجز"
+  where the English page has "-7% Deficit".
 - Some policy headings keep a sibling heading in their path, for example a Vision 2040
   section under "الرفاه والحماية الاجتماعيَّة › التنويع الاقتصادي والاستدامة المالية".
 - The cover pages and the partners' logo pages (pages 7 and 48 in Arabic, 6 and 49 in English)
@@ -302,9 +321,9 @@ quality on a larger question set.
 - An answer takes one and a half to two minutes on a CPU, most of it spent reading the prompt.
   Fewer passages (`-k`) shorten it. `sanad serve` (below) keeps both models loaded, so the
   embedding model's start-up cost is paid once.
-- Figures from tables are not reliable. Text extraction flattens a table into its labels
-  followed by its values, so which number belongs to which label is lost, and the model can
-  pair them wrongly (see above). Keeping table rows together is planned for the polish phase.
+- Figures from infographics are not reliable: their labels and numbers are extracted as
+  separate lists, so the model can pair them wrongly (see above). The indicator tables are
+  read row by row since version 0.6 (see How ingestion works).
 - A sentence sometimes cites one of two passages that support it, or a weaker one.
 - The 4B model makes occasional spelling and grammar mistakes in Arabic.
 - Whether the documents answer a question is the model's decision; there is no retrieval-score
