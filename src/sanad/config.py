@@ -44,7 +44,12 @@ class Settings(BaseSettings):
 
     # Generation
     ollama_url: HttpUrl = Field(default=HttpUrl("http://localhost:11434"))
-    llm_model: str = Field(default="qwen3:4b", description="Ollama model tag.")
+    llm_model: str = Field(default="qwen3:4b-instruct", description="Ollama model tag.")
+    llm_think: bool | None = Field(
+        default=None,
+        description="Turn the model's reasoning on or off. Unset leaves it to the model; set it "
+        "only for models that can switch, such as qwen3:1.7b.",
+    )
     llm_context: int = Field(
         default=8192,
         ge=2048,

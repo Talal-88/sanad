@@ -1,11 +1,12 @@
 """Chat with a local language model served by Ollama.
 
-Replies are streamed as :class:`Delta` pieces. Reasoning models such as qwen3 think before
-they answer; Ollama returns that reasoning separately, so a delta carries either answer
-``text`` or ``thinking``, and the last one carries the :class:`GenerationStats`.
+Replies are streamed as :class:`Delta` pieces. Reasoning models think before they answer;
+Ollama returns that reasoning separately, so a delta carries either answer ``text`` or
+``thinking``, and the last one carries the :class:`GenerationStats`.
 
-``think`` is never sent. The default ``qwen3:4b`` build always reasons, and asking it not to
-only makes Ollama mix the reasoning into the answer text.
+``think`` is sent only when it is set. A model that always reasons, such as the
+``qwen3:4b`` build, ignores ``think: false`` and Ollama then mixes the reasoning into the
+answer text, so by default the choice is left to the model.
 
 Tests and CI use :class:`FakeLLM`, which needs no Ollama.
 """
@@ -77,6 +78,7 @@ class OllamaLLM:
         context: int = 8192,
         max_tokens: int = 2048,
         seed: int | None = 0,
+        think: bool | None = None,
         client: httpx.Client | None = None,
     ) -> None:
         self._url = base_url.rstrip("/") + "/api/chat"
@@ -86,6 +88,7 @@ class OllamaLLM:
         if seed is not None:
             # Same prompt, same seed, same machine: same reply. Keeps runs comparable.
             self._options["seed"] = seed
+        self._think = think
         self._client = client or httpx.Client(timeout=TIMEOUT)
 
     @property
@@ -99,6 +102,8 @@ class OllamaLLM:
             "stream": True,
             "options": self._options,
         }
+        if self._think is not None:
+            body["think"] = self._think
         try:
             with self._client.stream("POST", self._url, json=body) as response:
                 if response.is_error:
@@ -173,6 +178,7 @@ def make_llm(settings: Settings) -> OllamaLLM:
         settings.llm_model,
         context=settings.llm_context,
         max_tokens=settings.llm_max_tokens,
+        think=settings.llm_think,
     )
 
 

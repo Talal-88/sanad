@@ -128,6 +128,18 @@ def test_seed_can_be_left_out() -> None:
     assert "seed" not in sent[0]["options"]
 
 
+@pytest.mark.parametrize("think", [False, True])
+def test_think_is_sent_only_when_set(think: bool) -> None:
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, content=_ndjson(DONE))
+
+    list(_llm(handler, think=think).stream(QUESTION))
+    assert sent[0]["think"] is think
+
+
 def test_make_llm_uses_the_settings() -> None:
     settings = Settings(llm_model="qwen3:1.7b", llm_context=4096, llm_max_tokens=1024)
     with make_llm(settings) as llm:

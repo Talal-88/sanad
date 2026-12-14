@@ -34,6 +34,8 @@ _TOC_ENTRY = re.compile(r"(?:\.\s?){4,}\s*[0-9٠-٩]+\s*$")
 _NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*\.?|[ivxlc]+\.|[A-Z]\.|\d+\))\s+\S", re.IGNORECASE)
 MAX_HEADING_CHARS = 90
 
+SHORT_HEADING_LEVELS = 2
+
 # "الباب الأول", "الفصل الثاني", "Chapter 2", "Part One"
 _DIVISION = re.compile(r"^(?:الباب|الفصل|chapter|part)\s+\S+$", re.IGNORECASE)
 
@@ -69,6 +71,17 @@ class Chunk:
         else:
             parts.append(f"pp. {self.page_start}-{self.page_end}")
         return ", ".join(parts)
+
+    @property
+    def short_heading(self) -> str | None:
+        """The last levels of the heading path, which name the topic.
+
+        Full paths average 212 characters in the Vision corpus, a fifth of the text; the last
+        two levels say what a passage is about in about half that.
+        """
+        if not self.heading:
+            return None
+        return " › ".join(self.heading.split(" › ")[-SHORT_HEADING_LEVELS:])
 
 
 @dataclass(frozen=True)

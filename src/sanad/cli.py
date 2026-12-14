@@ -268,7 +268,8 @@ def ask_question(
     if answer.cited_sources:
         typer.echo("\nSources:")
         for source in answer.cited_sources:
-            heading = f" · {source.chunk.heading}" if source.chunk.heading else ""
+            short = source.chunk.short_heading
+            heading = f" · {short}" if short else ""
             typer.echo(f"  [{source.number}] {source.chunk.citation}{heading}")
     if answer.outcome == "uncited":
         typer.echo("\n[warn] the answer cites no source; check it with `sanad search`", err=True)

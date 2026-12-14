@@ -1,9 +1,9 @@
 """Build the prompt that asks the model for an answer grounded in numbered sources.
 
 The retrieved passages are shown as sources ``[1]`` to ``[n]`` in rank order, and the model
-must cite them by number. Only the passage heading and text are shown: page numbers and
-document ids stay out of the prompt, so the model cites numbers rather than inventing its own
-reference format. Sanad turns the numbers back into exact citations afterwards.
+must cite them by number. Only the end of the passage heading and the text are shown: page
+numbers and document ids stay out of the prompt, so the model cites numbers rather than
+inventing its own reference format. Sanad turns the numbers back into exact citations.
 """
 
 from __future__ import annotations
@@ -45,7 +45,8 @@ class Prompt:
 
 
 def source_block(number: int, chunk: Chunk) -> str:
-    title = f"[{number}] {chunk.heading}" if chunk.heading else f"[{number}]"
+    heading = chunk.short_heading
+    title = f"[{number}] {heading}" if heading else f"[{number}]"
     return f"{title}\n{chunk.text.strip()}"
 
 

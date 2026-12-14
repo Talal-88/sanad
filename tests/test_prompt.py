@@ -56,6 +56,18 @@ def test_language_can_be_given(sample_chunks: list[Chunk]) -> None:
     assert build_prompt("Fees?", sample_chunks, language="ar").language == "ar"
 
 
+def test_only_the_last_two_heading_levels_are_shown() -> None:
+    chunk = Chunk(
+        id="v:s009",
+        doc_id="v",
+        text="نظام صحي رائد.",
+        page_start=30,
+        page_end=30,
+        heading="رؤيتنا › أولوياتنا الوطنية › الصحة › نظام صحي رائد بمعايير عالمية",
+    )
+    assert source_block(3, chunk) == "[3] الصحة › نظام صحي رائد بمعايير عالمية\nنظام صحي رائد."
+
+
 def test_prompt_leaves_out_page_numbers_and_document_ids(sample_chunks: list[Chunk]) -> None:
     content = build_prompt("Fees?", sample_chunks).messages[1].content
     assert "handbook" not in content
