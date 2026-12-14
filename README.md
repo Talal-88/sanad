@@ -50,8 +50,30 @@ uv run mypy
 uv run pytest
 ```
 
-GitHub Actions runs the same checks on Python 3.11 and 3.12 for every pull request and every
-push to `main`.
+The web app in `web/` (React, Vite and TypeScript) needs Node.js 24:
+
+```powershell
+npm ci --prefix web
+```
+
+```powershell
+npm run --prefix web lint
+```
+
+```powershell
+npm run --prefix web format:check
+```
+
+```powershell
+npm run --prefix web typecheck
+```
+
+```powershell
+npm test --prefix web
+```
+
+GitHub Actions runs the same checks for every pull request and every push to `main`: the
+Python checks on Python 3.11 and 3.12, and the web checks plus a production build.
 
 ## Usage
 
