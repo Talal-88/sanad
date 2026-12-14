@@ -93,6 +93,6 @@ async function failure(response: Response): Promise<string> {
   return `The server answered with HTTP ${response.status}.`;
 }
 
-function isAbort(error: unknown): boolean {
+export function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
