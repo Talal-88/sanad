@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     # Generation
     ollama_url: HttpUrl = Field(default=HttpUrl("http://localhost:11434"))
     llm_model: str = Field(default="qwen3:4b", description="Ollama model tag.")
+    llm_context: int = Field(
+        default=8192,
+        ge=2048,
+        le=131072,
+        description="Context window in tokens. Ollama silently cuts prompts that do not fit.",
+    )
+    llm_max_tokens: int = Field(
+        default=2048, ge=64, le=32768, description="Most tokens per reply, thinking included."
+    )
 
     log_level: LogLevel = "INFO"
 
