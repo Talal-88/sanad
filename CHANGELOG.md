@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-14
+
+Phase 5: API and web UI.
+
+### Added
+
+- HTTP API (FastAPI). `GET /api/health` reports the index, the documents and whether Ollama
+  has the model; `POST /api/ask` streams an answer as server-sent events (sources, thinking,
+  text, then done or error); `GET /api/documents/{id}` serves the source PDFs. The models are
+  loaded once, and one question is answered at a time.
+- Web chat page (React, Vite, TypeScript) that shows the answer as the model writes it, right
+  to left for Arabic. Each `[n]` is a button that opens the cited passage, with a link that
+  opens the PDF at its page. The page shows progress while the model reads, warns about
+  uncited or cut-off answers, shows a banner when Ollama is not ready, and offers Stop and
+  Ask again.
+- Stopping a question stops the model at once, even while it is still reading the prompt and
+  has sent nothing back: the connection to Ollama is shut down.
+- `sanad serve` (`--host`, `--port`), which runs the API and serves the built page, and the
+  setting `SANAD_WEB_DIR`.
+- A CI job that lints, type-checks, tests and builds the web app.
+
+### Notes
+
+- Measured in one session on a CPU with `qwen3:4b-instruct`: loading the models took 23.6 s
+  and 25.4 s on two starts; an English question was done after 64.3 s (first words after
+  43.9 s) and an Arabic one after 113.5 s (first words after 79.5 s); a second question sent
+  during an answer was refused as busy in 5 ms. After a stop, Ollama takes some seconds to
+  let go: a tiny request sent straight after took 17.4 s, against 2.2 to 2.6 s when idle.
+
 ## [0.4.0] - 2026-12-14
 
 Phase 4: cross-lingual answering.
@@ -124,6 +153,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.5.0]: https://github.com/Talal-88/sanad/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Talal-88/sanad/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Talal-88/sanad/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Talal-88/sanad/releases/tag/v0.3.0
