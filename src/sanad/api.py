@@ -7,6 +7,8 @@ shared by every request:
 * ``POST /api/ask`` streams an answer as server-sent events (see :func:`event_stream`).
 * ``GET /api/documents/{doc_id}`` serves a source PDF, so a citation can open its page.
 
+Everything else is the built web app, when there is one.
+
 The server is meant for one person on one machine, so it binds to localhost and answers one
 question at a time: a small model on a CPU cannot generate two answers at useful speed.
 """
@@ -25,6 +27,7 @@ from typing import Protocol
 import anyio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from sanad import __version__
@@ -251,8 +254,14 @@ def create_app(
     settings: Settings | None = None,
     *,
     services: Services | None = None,
+    web_dir: Path | None = None,
 ) -> FastAPI:
-    """Build the app. Pass ``services`` to skip loading the real models, as tests do."""
+    """Build the app.
+
+    Pass ``services`` to use models that are already loaded, as ``sanad serve`` and the tests
+    do; otherwise they are loaded from ``settings`` at start-up. ``web_dir`` is the built web
+    app to serve at ``/``.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -312,5 +321,9 @@ def create_app(
             filename=doc.path.name,
             content_disposition_type="inline",
         )
+
+    if web_dir is not None:
+        # Mounted last, so the API routes above take precedence.
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
 
     return app

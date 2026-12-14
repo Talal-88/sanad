@@ -42,7 +42,9 @@ def make_client(tmp_path: Path, sample_chunks: list[Chunk]) -> MakeClient:
     pdf = tmp_path / "handbook.pdf"
     pdf.write_bytes(b"%PDF-1.4 test")
 
-    def make(llm: LLM | None = None, status: OllamaStatus = READY) -> TestClient:
+    def make(
+        llm: LLM | None = None, status: OllamaStatus = READY, web_dir: Path | None = None
+    ) -> TestClient:
         retriever = Retriever.open(tmp_path / "index", embedder)
         services = Services(
             retriever=LockedSearcher(retriever),
@@ -57,7 +59,7 @@ def make_client(tmp_path: Path, sample_chunks: list[Chunk]) -> MakeClient:
             check_llm=lambda: status,
             resources=[retriever],
         )
-        return TestClient(create_app(services=services))
+        return TestClient(create_app(services=services, web_dir=web_dir))
 
     return make
 
@@ -302,6 +304,30 @@ def test_a_step_that_starts_after_the_close_does_nothing() -> None:
     steps.close()
     assert steps.next() is None
     assert advanced == []
+
+
+def test_serves_the_web_app_beside_the_api(make_client: MakeClient, tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<title>Sanad</title>", encoding="utf-8")
+    (web / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+
+    with make_client(web_dir=web) as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        assert page.headers["content-type"].startswith("text/html")
+        assert page.text == "<title>Sanad</title>"
+        assert client.get("/assets/app.js").text == "console.log(1)"
+        assert client.get("/api/health").json()["indexed_chunks"] == 4
+        assert client.get("/api/nothing").status_code == 404
+        assert client.get("/missing.js").status_code == 404
+        assert client.get("/..%2F..%2Fhandbook.pdf").status_code == 404
+
+
+def test_serves_only_the_api_without_a_web_app(make_client: MakeClient) -> None:
+    with make_client() as client:
+        assert client.get("/").status_code == 404
+        assert client.get("/api/health").status_code == 200
 
 
 def test_load_services_from_settings(tmp_path: Path, sample_chunks: list[Chunk]) -> None:

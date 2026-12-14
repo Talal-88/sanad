@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import typer
 
@@ -282,6 +283,46 @@ def _answer_stats(answer: Answer) -> str:
             f"({g.prompt_tokens:,} prompt tokens, {g.output_tokens:,} generated)"
         )
     return " · ".join(parts)
+
+
+@app.command("serve")
+def serve(
+    host: str = typer.Option(
+        "127.0.0.1", "--host", help="Address to listen on. The API has no login; keep it local."
+    ),
+    port: int = typer.Option(8000, "--port", min=1, max=65535, help="Port to listen on."),
+) -> None:
+    """Run the web app and its API, with both models loaded once."""
+    # Imported here so the other commands start without loading the web stack.
+    import uvicorn
+
+    from sanad.api import create_app, load_services
+
+    settings = get_settings()
+    status = check_ollama(settings)
+    if not status.model_available:
+        typer.echo(f"[warn] ollama: {status.detail}", err=True)
+        typer.echo("[warn] the page will say so; questions fail until it is ready", err=True)
+
+    web_dir: Path | None = settings.web_dir
+    if not (settings.web_dir / "index.html").is_file():
+        typer.echo(
+            f"[warn] no web app in {settings.web_dir}; serving the API only. "
+            "Build it with: npm run --prefix web build",
+            err=True,
+        )
+        web_dir = None
+
+    typer.echo(f"Loading {settings.embedding_model} and the index…")
+    started = time.perf_counter()
+    try:
+        services = load_services(settings)
+    except (IndexStateError, EmbedderUnavailableError) as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Loaded in {time.perf_counter() - started:.1f} s.")
+    typer.echo(f"Sanad is running at http://{host}:{port} (Ctrl+C to stop)")
+    uvicorn.run(create_app(services=services, web_dir=web_dir), host=host, port=port)
 
 
 @app.command()
