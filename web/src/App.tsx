@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ask, getHealth, isAbort } from "./api";
 import { QuestionForm } from "./components/QuestionForm";
@@ -20,6 +20,10 @@ export function App() {
   const controller = useRef<AbortController | null>(null);
   const nextId = useRef(1);
   const busy = turns.some(isActive);
+  const documents = useMemo(
+    () => new Map((health?.documents ?? []).map((doc) => [doc.id, doc])),
+    [health],
+  );
 
   useEffect(() => {
     getHealth().then(setHealth, () => setUnreachable(true));
@@ -86,7 +90,7 @@ export function App() {
             </ul>
           </div>
         ) : (
-          turns.map((turn) => <TurnView key={turn.id} turn={turn} />)
+          turns.map((turn) => <TurnView key={turn.id} turn={turn} documents={documents} />)
         )}
       </section>
 

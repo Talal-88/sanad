@@ -39,6 +39,14 @@ function answer(text: string, language: "ar" | "en"): AnswerResult {
   };
 }
 
+/** The answer paragraph whose whole text is `text`; citations split it into elements. */
+function findAnswer(text: string) {
+  return screen.findByText(
+    (_content, element) =>
+      element?.classList.contains("answer-text") === true && element.textContent === text,
+  );
+}
+
 /** Make `ask` replay these events, then resolve. */
 function replay(events: AskEvent[]) {
   vi.mocked(api.ask).mockImplementation(async (_question, onEvent) => {
@@ -76,7 +84,7 @@ describe("App", () => {
       signal: expect.any(AbortSignal),
     });
     expect(screen.getByText("Health goals?")).toBeTruthy();
-    expect(await screen.findByText("An inclusive healthcare system [1].")).toBeTruthy();
+    expect(await findAnswer("An inclusive healthcare system [1].")).toBeTruthy();
     expect((screen.getByLabelText("Question") as HTMLTextAreaElement).value).toBe("");
   });
 
@@ -89,7 +97,7 @@ describe("App", () => {
 
     await userEvent.click(screen.getByText("ما هي أولويات التعليم والبحث العلمي؟"));
 
-    const text = await screen.findByText("نظام صحي شامل [1].");
+    const text = await findAnswer("نظام صحي شامل [1].");
     expect(text.closest(".answer")?.getAttribute("dir")).toBe("rtl");
   });
 
