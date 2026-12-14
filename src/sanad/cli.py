@@ -14,7 +14,7 @@ from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
-from sanad.index import IndexStateError, build_index
+from sanad.index import IndexStateError, build_index, outdated, read_meta
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
 from sanad.llm import LLMError, check_ollama, make_llm
 from sanad.ocr import available_languages, find_tessdata
@@ -192,7 +192,25 @@ def search_index(
         typer.echo(f"   {_snippet(hit.chunk.text)}")
 
 
+def _index_warning(settings: Settings) -> str | None:
+    """Why the index may not hold the ingested chunks; None if it does, or if either is missing
+    (opening a missing index fails with its own message)."""
+    try:
+        meta = read_meta(settings.index_dir)
+        chunks = load_chunks(settings.processed_dir)
+    except (IndexStateError, FileNotFoundError):
+        return None
+    return outdated(meta, chunks)
+
+
+def _warn_if_outdated(settings: Settings) -> None:
+    warning = _index_warning(settings)
+    if warning:
+        typer.echo(f"[warn] {warning}", err=True)
+
+
 def _open_retriever(settings: Settings, methods: list[SearchMethod]) -> Retriever:
+    _warn_if_outdated(settings)
     embedder = _load_embedder(settings.embedding_model)
     try:
         return Retriever.open(settings.index_dir, embedder, methods=methods)
@@ -313,6 +331,7 @@ def serve(
         )
         web_dir = None
 
+    _warn_if_outdated(settings)
     typer.echo(f"Loading {settings.embedding_model} and the index…")
     started = time.perf_counter()
     try:
@@ -344,5 +363,26 @@ def doctor() -> None:
         else:
             typer.echo(f"[ok  ] tesseract: Arabic and English data in {tessdata}")
 
+    _check_index(settings)
+
     if not status.model_available:
         raise typer.Exit(code=1)
+
+
+def _check_index(settings: Settings) -> None:
+    """Report whether the search index holds the chunks that were last ingested."""
+    try:
+        meta = read_meta(settings.index_dir)
+    except IndexStateError as exc:
+        typer.echo(f"[warn] index: {exc}")
+        return
+    try:
+        chunks = load_chunks(settings.processed_dir)
+    except FileNotFoundError:
+        typer.echo("[warn] index: no ingested chunks to compare it with; run `sanad ingest`")
+        return
+    problem = outdated(meta, chunks)
+    if problem:
+        typer.echo(f"[warn] index: {problem}")
+    else:
+        typer.echo(f"[ok  ] index: the {meta.chunks} ingested chunks, embedded with {meta.model}")

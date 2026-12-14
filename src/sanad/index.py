@@ -6,11 +6,13 @@ is no server to start. Each point holds one chunk as its payload plus two named 
 
 The index is always rebuilt from scratch into a temporary folder and swapped in only when
 complete, so an interrupted build never leaves a half-written index. ``index.json`` records
-which embedder built it, because vectors from different models cannot be compared.
+which embedder built it, because vectors from different models cannot be compared, and a
+fingerprint of the chunks it holds, so a later ``sanad ingest`` that changes them is noticed.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import uuid
@@ -43,6 +45,31 @@ class IndexMeta:
     model: str
     dim: int
     chunks: int
+    chunks_digest: str | None = None
+    """Fingerprint of the indexed chunks (see :func:`chunks_digest`). Indexes built before
+    version 0.6 have none."""
+
+
+def chunks_digest(chunks: Sequence[Chunk]) -> str:
+    """A SHA-256 fingerprint of the chunks, in any order: it changes when any text, heading or
+    page number does."""
+    digest = hashlib.sha256()
+    for chunk in sorted(chunks, key=lambda c: c.id):
+        record = json.dumps(chunk.to_dict(), ensure_ascii=False, sort_keys=True)
+        digest.update(record.encode("utf-8") + b"\n")
+    return digest.hexdigest()
+
+
+def outdated(meta: IndexMeta, chunks: Sequence[Chunk]) -> str | None:
+    """Why an index no longer matches the ingested ``chunks``, or None when it does."""
+    if meta.chunks_digest is None:
+        return (
+            "the index does not record which chunks it holds (it was built before version "
+            "0.6); run `sanad index` again"
+        )
+    if meta.chunks_digest != chunks_digest(chunks):
+        return "the chunks have changed since the index was built; run `sanad index` again"
+    return None
 
 
 def point_id(chunk_id: str) -> str:
@@ -102,7 +129,12 @@ def build_index(
     final = index_dir / _QDRANT_DIR
     shutil.rmtree(final, ignore_errors=True)
     tmp.rename(final)
-    meta = IndexMeta(model=embedder.name, dim=embedder.dim, chunks=len(chunks))
+    meta = IndexMeta(
+        model=embedder.name,
+        dim=embedder.dim,
+        chunks=len(chunks),
+        chunks_digest=chunks_digest(chunks),
+    )
     (index_dir / META_FILE).write_text(json.dumps(asdict(meta), indent=2) + "\n", "utf-8")
     return meta
 

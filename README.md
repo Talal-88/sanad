@@ -89,7 +89,8 @@ Show the active settings:
 uv run sanad config
 ```
 
-Check that Ollama is running and the configured model has been pulled:
+Check that Ollama is running, that the configured model has been pulled, and that the search
+index holds the chunks last ingested:
 
 ```powershell
 uv run sanad doctor
@@ -243,8 +244,14 @@ uv run sanad search "What are the goals for the health sector?"
 Each result shows its citation (document and pages), its heading, and which search methods
 found it.
 
-On the development machine (8 CPU threads, no GPU), indexing the 138 chunks took 166 s and a
-search takes about 0.2 s once the model is loaded. Loading the model from the local cache
+The index keeps the chunks it was built from. Run `sanad index` again after every
+`sanad ingest`, and after upgrading Sanad, since a new version may read or split the documents
+differently; version 0.6 does. `sanad index` records a fingerprint of the chunks, and
+`sanad search`, `sanad ask`, `sanad serve` and `sanad doctor` warn when it no longer matches
+the ingested chunks, or when an index built by an older version has none.
+
+On the development machine (8 CPU threads, no GPU), indexing the 117 chunks took 141 to 165 s
+in two runs, and a search takes about 0.2 s once the model is loaded. Loading the model from the local cache
 took 30 s.
 
 ### How retrieval works
@@ -374,7 +381,10 @@ the same model and settings. Each answer was checked by hand against the table r
 | What is Oman's baseline in the Global Innovation Index, and what is the 2040 target? | 32.8 (out of 100); above 51.98 or top 20 | Right (both p. 21) |
 
 For each question a search with the same settings put the passage holding the right table row
-first among the eight passages shown to the model, or second for the Arabic debt question.
+first among the eight passages shown to the model, or second for the Arabic debt question. The
+answers were asked before a last change to headings, which moved only the introduction pages
+(English 10 and 11, Arabic 13 to 17); the searches were run again after it, with the same
+ranks.
 
 The private-sector answer no longer gives a wrong figure, but it is not fully supported. Of its
 four sentences, two are supported by the passages they cite. The other two say the private

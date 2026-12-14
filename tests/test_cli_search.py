@@ -93,3 +93,50 @@ def test_search_method_option(data_dir: Path, sample_chunks: list[Chunk]) -> Non
     result = runner.invoke(app, ["search", "leave", "-m", "fuzzy"])
     assert result.exit_code == 2
     assert "unknown search method: fuzzy" in result.output
+
+
+def test_search_warns_when_the_chunks_changed_after_indexing(
+    data_dir: Path, sample_chunks: list[Chunk]
+) -> None:
+    chunks_file = data_dir / "processed" / CHUNKS_FILE
+    _write_jsonl(chunks_file, (c.to_dict() for c in sample_chunks))
+    assert runner.invoke(app, ["index"]).exit_code == 0
+    assert "[warn]" not in runner.invoke(app, ["search", "leave"]).output
+
+    _write_jsonl(chunks_file, (c.to_dict() for c in sample_chunks[:2]))  # a new ingest
+    result = runner.invoke(app, ["search", "leave"])
+    assert result.exit_code == 0, result.output
+    assert (
+        "[warn] the chunks have changed since the index was built; run `sanad index` again"
+        in result.output
+    )
+
+    assert runner.invoke(app, ["index"]).exit_code == 0
+    assert "[warn]" not in runner.invoke(app, ["search", "leave"]).output
+
+
+def test_doctor_reports_the_state_of_the_index(
+    data_dir: Path, sample_chunks: list[Chunk], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sanad import cli
+    from sanad.llm import OllamaStatus
+
+    monkeypatch.setattr(cli, "check_ollama", lambda settings: OllamaStatus(True, True, "ready"))
+    monkeypatch.setattr(cli, "find_tessdata", lambda: None)
+
+    def index_line() -> str:
+        result = runner.invoke(app, ["doctor"])
+        assert result.exit_code == 0, result.output
+        [line] = [ln for ln in result.output.splitlines() if "index:" in ln]
+        return line
+
+    assert index_line().startswith("[warn] index: no index in ")
+    chunks_file = data_dir / "processed" / CHUNKS_FILE
+    _write_jsonl(chunks_file, (c.to_dict() for c in sample_chunks))
+    assert runner.invoke(app, ["index"]).exit_code == 0
+    assert index_line() == "[ok  ] index: the 4 ingested chunks, embedded with fake"
+
+    _write_jsonl(chunks_file, (c.to_dict() for c in sample_chunks[1:]))
+    assert index_line().startswith("[warn] index: the chunks have changed")
+    chunks_file.unlink()
+    assert index_line().startswith("[warn] index: no ingested chunks")

@@ -109,6 +109,24 @@ def test_serve_warns_without_a_web_build_or_ollama(
         assert client.get("/api/health").json()["llm"]["available"] is False
 
 
+def test_serve_warns_when_the_index_is_older_than_the_chunks(
+    project: Path,
+    runs: list[Run],
+    monkeypatch: pytest.MonkeyPatch,
+    sample_chunks: list[Chunk],
+) -> None:
+    _ollama(monkeypatch, READY)
+    _index(project, sample_chunks)
+    chunks = project / "data" / "processed" / CHUNKS_FILE
+    _write_jsonl(chunks, (c.to_dict() for c in sample_chunks[:3]))
+
+    result = runner.invoke(cli.app, ["serve"])
+
+    assert result.exit_code == 0, result.output
+    assert "[warn] the chunks have changed since the index was built" in result.output
+    assert len(runs) == 1
+
+
 def test_serve_needs_an_index(
     project: Path, runs: list[Run], monkeypatch: pytest.MonkeyPatch
 ) -> None:
