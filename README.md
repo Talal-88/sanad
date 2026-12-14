@@ -9,7 +9,9 @@ Ask a question in Arabic or English. Sanad finds the relevant passages in the of
 Vision 2040 document, published in Arabic and in English, and answers in your language. Every
 claim cites the document, section and page it came from.
 
-> Status: early development. See the roadmap below.
+> Status: search, cited answers and the web app work end to end on a laptop without a GPU.
+> Answer quality has only been smoke-tested so far; the evaluation phase measures it. See the
+> roadmap below.
 
 ## The problem
 
@@ -87,7 +89,8 @@ Show the active settings:
 uv run sanad config
 ```
 
-Check that Ollama is running and the configured model has been pulled:
+Check that Ollama is running, that the configured model has been pulled, and that the search
+index holds the chunks last ingested:
 
 ```powershell
 uv run sanad doctor
@@ -120,21 +123,53 @@ every page under `data/processed/pages/`.
 
 ### How ingestion works
 
-1. **Extraction** (PyMuPDF) reads each page with the position of every character.
-2. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
+1. **Extraction** (PyMuPDF) reads each page with the position of every character, and every
+   line keeps its position on the page. Text drawn twice in the same place (a shadow effect)
+   is read once, and a line is split where four font sizes of empty space separate its
+   characters, which happens when a PDF stores two table cells on the same baseline.
+2. **Tables.** The 24 indicator tables (Arabic and English pages 21 to 43) store their text
+   column by column: every indicator name, then every baseline value, then every target.
+   `sanad.tables` finds them from the boxes drawn behind their column headers and indicator
+   names, and rewrites each row as one line that keeps every value with its indicator and its
+   column: "Oil/Non-Oil Share of GDP | Baseline Values: Oil: 39% Non-Oil: 61% (2017) |
+   2030 Target: 16.1% 83.9% | 2040 Target: 8.4% 91.6%". Text set across several columns
+   names all of them ("2030 Target, 2040 Target: Does not Exceed 60%"). On both documents it
+   finds exactly these 24 tables, with all 136 rows, and nothing else; the diagram of the
+   national priorities, also boxes in rows and columns, is told apart because its boxes are
+   about as tall as they are wide, where table cells are at least 2.5 times wider than tall.
+3. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
    out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words are
    drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions; it repairs
    this damage in the Arabic Vision 2040 document.
-3. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
+4. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
    English) when it is installed, and are reported as skipped when it is not.
-4. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
+5. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
    a stronger form (no diacritics, unified alef/yaa/taa marbuta, Western digits) is used only
    for keyword matching.
-5. **Chunking.** Documents are split by heading, found from font size and numbering, and each
-   chunk keeps its heading path ("أولوياتنا الوطنية › التنويع الاقتصادي والاستدامة المالية").
-   Running headers, page numbers and tables of contents are removed. Every chunk records its
-   document, heading and page range, which is what citations use. (Splitting legal texts by
-   article is also supported, for `kind: law` sources.)
+6. **Chunking.** Documents are split by heading, and each chunk keeps its heading path
+   ("أولوياتنا الوطنية وتوجهاتنا الاستراتيجية › الصحة نظام صحي رائد بمعايير عالمية ›
+   مؤشرات الأداء"). Every chunk records its document, heading and page range, which is what
+   citations use. Headings are found from font size and numbering, and nest by size. The
+   Vision documents are designed pages rather than reports, so `sanad.chunk` also:
+   - measures the body size of each page, because whole English pages are set in 11 pt where
+     most text is 9 pt;
+   - joins the lines of a heading set over several lines by their position, since the PDF
+     may store other text between them;
+   - reads a heading stored after the text under it ("مقدمة") before that text, and reads
+     large labels drawn under all the text that follows them, such as the steps of a diagram,
+     as text;
+   - does not take a number that finishes a phrase in a figure ("Value > 51.98 / or Top /
+     20 Countries") for a numbered heading;
+   - treats a heading repeated on three or more pages ("Performance Indicators",
+     "Objectives") as a label that never holds other headings;
+   - counts sizes within 2 pt as one level, because sibling Arabic priorities are set at 22,
+     24 and 26 pt;
+   - joins the lines of a title page ("أولوياتنا الوطنية / وتوجهاتنا الاستراتيجية", set at 34 and
+     26 pt) into one heading that starts a new part.
+
+   Running headers and footers are removed, including a footer that repeats in the page
+   margins with its page number set into it, and so are page numbers and tables of contents.
+   (Splitting legal texts by article is also supported, for `kind: law` sources.)
 
 To enable OCR on Windows, install Tesseract, then check it with `uv run sanad doctor`:
 
@@ -145,14 +180,46 @@ winget install --id UB-Mannheim.TesseractOCR
 ### Known limitations
 
 - Where a PDF draws a glyph with no character mapping at all, the letter cannot be recovered.
-- Some policy headings keep a sibling heading in their path, for example a Vision 2040
-  section under "الرفاه والحماية الاجتماعيَّة › التنويع الاقتصادي والاستدامة المالية".
+- Only tables drawn with a box behind each header and each row name are rebuilt. Figures in
+  infographics, such as the Arabic overview on pages 10 and 11, still come out as separate
+  labels and numbers.
+- A few Arabic table cells are stored oddly in the PDF itself. On Arabic page 31 the 2030
+  deficit target holds the digits 1 and 7 at the same position, and comes out as "%7-1 عجز"
+  where the English page has "-7% Deficit".
 - The cover pages and the partners' logo pages (pages 7 and 48 in Arabic, 6 and 49 in English)
   are scanned artwork that OCR turns into noise, so they are listed as `skip_pages` in
   `sources.yaml` and left out. This also drops the short acknowledgements paragraph on English
   page 49.
-- Heading paths in the English document are not always right: many sections sit under
-  "Performance Indicators", and some indicator values ("Value: 64.4") are taken as headings.
+- The title of the national priorities diagram (Arabic page 17) is stored after the diagram,
+  so it heads nothing.
+- Nothing in the layout closes the chapter of priorities, so in Arabic the closing chapter
+  ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
+- A priority's heading joins its name and its strategic direction, as the page sets them
+  together, so the last two levels of a path average 135 characters.
+
+#### Measured
+
+Heading paths were checked against the documents' structure by a script, on the chunks of
+version 0.5.0 and of this version (same PDFs, same settings). A priority chunk "names its
+priority" when its path holds that priority's name and no other. The page text grew between
+the two versions because table rows now name their columns.
+
+| | Arabic, 0.5.0 | Arabic, now | English, 0.5.0 | English, now |
+|---|---|---|---|---|
+| Chunks on the priority pages (20 to 43) that name their priority | 9 of 39 | 37 of 37 | 32 of 56 | 42 of 42 |
+| Chunks of the introduction, conclusion and SDG pages that name their section | 6 of 8 | 10 of 10 | 4 of 19 | 11 of 11 |
+| Chunks that contain the running footer | 25 | 0 | 1 | 0 |
+| Characters of page text found in no chunk | 873 of 53,019 | 71 of 57,108 | 6,385 of 66,311 | 18 of 68,046 |
+| Chunks | 53 | 54 | 85 | 63 |
+
+The lost text was the largest fault. Version 0.5.0 dropped pages as if they were an index (an
+index page is mostly heading-sized lines, and 11 pt text counted as heading-sized against a
+9 pt body): English pages 7, 8, 11, 12, 14 and 44, which hold the Royal Directives, the first
+page of the address by His Majesty, the vision statement, two pages of the introduction and
+the first page of the closing chapter, and Arabic pages 6 and 14. What is still lost is heading
+lines with no text under them, such as "Our Vision" on English page 10. Every English path
+started with "Vision Document", the cover title, which is also the running footer; it is now
+recognised as the document's name.
 
 ## Search
 
@@ -177,8 +244,14 @@ uv run sanad search "What are the goals for the health sector?"
 Each result shows its citation (document and pages), its heading, and which search methods
 found it.
 
-On the development machine (8 CPU threads, no GPU), indexing the 138 chunks took 166 s and a
-search takes about 0.2 s once the model is loaded. Loading the model from the local cache
+The index keeps the chunks it was built from. Run `sanad index` again after every
+`sanad ingest`, and after upgrading Sanad, since a new version may read or split the documents
+differently; version 0.6 does. `sanad index` records a fingerprint of the chunks, and
+`sanad search`, `sanad ask`, `sanad serve` and `sanad doctor` warn when it no longer matches
+the ingested chunks, or when an index built by an older version has none.
+
+On the development machine (8 CPU threads, no GPU), indexing the 117 chunks took 141 to 165 s
+in two runs, and a search takes about 0.2 s once the model is loaded. Loading the model from the local cache
 took 30 s.
 
 ### How retrieval works
@@ -294,7 +367,36 @@ as the target for the non-oil share of GDP. 40% is the 2040 target for Omanis' s
 private-sector jobs; the documents give 91.6% for the non-oil share (English p. 31). The cited
 passage is a table whose labels and values were extracted as two separate lists.
 
-Eight questions are a smoke test, not an evaluation; the evaluation phase measures answer
+#### Re-checked in version 0.6
+
+After tables were read row by row and the documents re-ingested and re-indexed, that question
+and three that need a figure from an indicator table were asked again through `sanad ask`, with
+the same model and settings. Each answer was checked by hand against the table rows.
+
+| Question | Answer | Table row |
+|---|---|---|
+| What does Vision 2040 say about the role of the private sector? | No figure (see below) | Gives none: "New Indicator, under development" (English p. 35) |
+| What is the 2040 target for the non-oil share of GDP? | 91.6% | Right (English p. 31) |
+| ما المستهدف لنسبة إجمالي الدين العام إلى الناتج المحلي الإجمالي؟ | لا يتجاوز 60% in 2030 and 2040 | Right (both p. 31) |
+| What is Oman's baseline in the Global Innovation Index, and what is the 2040 target? | 32.8 (out of 100); above 51.98 or top 20 | Right (both p. 21) |
+
+For each question a search with the same settings put the passage holding the right table row
+first among the eight passages shown to the model, or second for the Arabic debt question. The
+answers were asked before a last change to headings, which moved only the introduction pages
+(English 10 and 11, Arabic 13 to 17); the searches were run again after it, with the same
+ranks.
+
+The private-sector answer no longer gives a wrong figure, but it is not fully supported. Of its
+four sentences, two are supported by the passages they cite. The other two say the private
+sector is key to "an enabling environment and effective policies", "creating employment" and
+"social well-being", which the cited passages do not say. The model was shown a table row with
+the Omanis' share of new private-sector jobs (11.6% in 2016), and did not use it.
+
+An answer took 95 to 137 s end to end, model loading included; the model took 65 to 105 s.
+Prompts are longer than before (3,011 to 4,664 tokens), because a table row now carries its
+column names.
+
+Twelve questions are a smoke test, not an evaluation; the evaluation phase measures answer
 quality on a larger question set.
 
 ### Limitations
@@ -302,10 +404,12 @@ quality on a larger question set.
 - An answer takes one and a half to two minutes on a CPU, most of it spent reading the prompt.
   Fewer passages (`-k`) shorten it. `sanad serve` (below) keeps both models loaded, so the
   embedding model's start-up cost is paid once.
-- Figures from tables are not reliable. Text extraction flattens a table into its labels
-  followed by its values, so which number belongs to which label is lost, and the model can
-  pair them wrongly (see above). Keeping table rows together is planned for the polish phase.
+- Figures from infographics are not reliable: their labels and numbers are extracted as
+  separate lists, so the model can pair them wrongly (see above). The indicator tables are
+  read row by row since version 0.6 (see How ingestion works).
 - A sentence sometimes cites one of two passages that support it, or a weaker one.
+- A broad question can get general statements that the cited passages do not make (two of the
+  four sentences of the private-sector answer above).
 - The 4B model makes occasional spelling and grammar mistakes in Arabic.
 - Whether the documents answer a question is the model's decision; there is no retrieval-score
   threshold. A question they cannot answer still costs a full prompt read.
@@ -398,12 +502,12 @@ See [.env.example](.env.example) for every setting and its default.
 
 ## Roadmap
 
-1. Setup
-2. Corpus and ingestion
-3. Retrieval core
-4. Cross-lingual answering
-5. API and web UI
-6. Polish
+1. Setup (done)
+2. Corpus and ingestion (done)
+3. Retrieval core (done)
+4. Cross-lingual answering (done)
+5. API and web UI (done)
+6. Polish: tables read row by row, heading paths, lost pages (done)
 7. Evaluation
 8. Release
 

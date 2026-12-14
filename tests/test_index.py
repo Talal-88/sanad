@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,10 +10,13 @@ from sanad.chunk import Chunk
 from sanad.embed import FakeEmbedder
 from sanad.index import (
     COLLECTION,
+    IndexMeta,
     IndexStateError,
     build_index,
+    chunks_digest,
     load_indexed_chunks,
     open_index,
+    outdated,
     point_id,
     read_meta,
 )
@@ -34,6 +38,7 @@ def test_build_and_reopen_index(tmp_path: Path, sample_chunks: list[Chunk]) -> N
         "model": "fake",
         "dim": 64,
         "chunks": 4,
+        "chunks_digest": chunks_digest(sample_chunks),
     }
     assert not (tmp_path / "qdrant.tmp").exists()
 
@@ -56,6 +61,31 @@ def test_rebuild_replaces_old_index(tmp_path: Path, sample_chunks: list[Chunk]) 
     finally:
         client.close()
     assert read_meta(tmp_path).chunks == 2
+
+
+def test_an_index_knows_whether_it_holds_the_ingested_chunks(
+    tmp_path: Path, sample_chunks: list[Chunk]
+) -> None:
+    meta = build_index(sample_chunks, FakeEmbedder(), tmp_path)
+    assert read_meta(tmp_path) == meta
+    assert outdated(meta, sample_chunks) is None
+    assert outdated(meta, sample_chunks[::-1]) is None  # order does not matter
+
+    edited = [replace(sample_chunks[0], heading="Fees › Late payment"), *sample_chunks[1:]]
+    assert outdated(meta, edited) == (
+        "the chunks have changed since the index was built; run `sanad index` again"
+    )
+    assert "have changed" in (outdated(meta, sample_chunks[:3]) or "")
+
+
+def test_an_index_from_before_the_fingerprint_is_reported(
+    tmp_path: Path, sample_chunks: list[Chunk]
+) -> None:
+    (tmp_path / "qdrant").mkdir()
+    (tmp_path / "index.json").write_text('{"model": "fake", "dim": 64, "chunks": 4}', "utf-8")
+    meta = read_meta(tmp_path)
+    assert meta == IndexMeta("fake", 64, 4)
+    assert "built before version 0.6" in (outdated(meta, sample_chunks) or "")
 
 
 def test_missing_index_is_reported(tmp_path: Path) -> None:
