@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from pathlib import Path
 
-import httpx
 import typer
 
 from sanad import __version__
@@ -17,7 +16,7 @@ from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
 from sanad.index import IndexStateError, build_index
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
-from sanad.llm import LLMError, make_llm
+from sanad.llm import LLMError, check_ollama, make_llm
 from sanad.ocr import available_languages, find_tessdata
 from sanad.retrieve import Retriever
 from sanad.sources import load_sources
@@ -51,35 +50,6 @@ def show_config() -> None:
     settings = get_settings()
     for name, value in settings.model_dump().items():
         typer.echo(f"{name:<16} {value}")
-
-
-@dataclass(frozen=True)
-class OllamaStatus:
-    reachable: bool
-    model_available: bool
-    detail: str
-
-
-def check_ollama(settings: Settings, client: httpx.Client | None = None) -> OllamaStatus:
-    """Check that Ollama answers and that the configured model has been pulled."""
-    url = str(settings.ollama_url).rstrip("/") + "/api/tags"
-    owns_client = client is None
-    http = client or httpx.Client(timeout=3.0)
-    try:
-        response = http.get(url)
-        response.raise_for_status()
-    except httpx.HTTPError as exc:
-        return OllamaStatus(False, False, f"cannot reach Ollama at {settings.ollama_url}: {exc}")
-    finally:
-        if owns_client:
-            http.close()
-
-    names = {m.get("name", "") for m in response.json().get("models", [])}
-    # Ollama reports "qwen3:4b"; a bare "qwen3" means the ":latest" tag.
-    wanted = settings.llm_model if ":" in settings.llm_model else f"{settings.llm_model}:latest"
-    if wanted in names:
-        return OllamaStatus(True, True, f"model {wanted} is available")
-    return OllamaStatus(True, False, f"model {wanted} not found; run: ollama pull {wanted}")
 
 
 @app.command("download")
@@ -313,6 +283,46 @@ def _answer_stats(answer: Answer) -> str:
             f"({g.prompt_tokens:,} prompt tokens, {g.output_tokens:,} generated)"
         )
     return " · ".join(parts)
+
+
+@app.command("serve")
+def serve(
+    host: str = typer.Option(
+        "127.0.0.1", "--host", help="Address to listen on. The API has no login; keep it local."
+    ),
+    port: int = typer.Option(8000, "--port", min=1, max=65535, help="Port to listen on."),
+) -> None:
+    """Run the web app and its API, with both models loaded once."""
+    # Imported here so the other commands start without loading the web stack.
+    import uvicorn
+
+    from sanad.api import create_app, load_services
+
+    settings = get_settings()
+    status = check_ollama(settings)
+    if not status.model_available:
+        typer.echo(f"[warn] ollama: {status.detail}", err=True)
+        typer.echo("[warn] the page will say so; questions fail until it is ready", err=True)
+
+    web_dir: Path | None = settings.web_dir
+    if not (settings.web_dir / "index.html").is_file():
+        typer.echo(
+            f"[warn] no web app in {settings.web_dir}; serving the API only. "
+            "Build it with: npm run --prefix web build",
+            err=True,
+        )
+        web_dir = None
+
+    typer.echo(f"Loading {settings.embedding_model} and the index…")
+    started = time.perf_counter()
+    try:
+        services = load_services(settings)
+    except (IndexStateError, EmbedderUnavailableError) as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Loaded in {time.perf_counter() - started:.1f} s.")
+    typer.echo(f"Sanad is running at http://{host}:{port} (Ctrl+C to stop)")
+    uvicorn.run(create_app(services=services, web_dir=web_dir), host=host, port=port)
 
 
 @app.command()

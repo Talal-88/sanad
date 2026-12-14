@@ -8,16 +8,22 @@ Ollama returns that reasoning separately, so a delta carries either answer ``tex
 ``qwen3:4b`` build, ignores ``think: false`` and Ollama then mixes the reasoning into the
 answer text, so by default the choice is left to the model.
 
+A reply can be stopped from another thread with ``cancel()``: the API does this when the
+person stops a question, so the model does not go on reading a prompt nobody is waiting for.
+
 Tests and CI use :class:`FakeLLM`, which needs no Ollama.
 """
 
 from __future__ import annotations
 
 import json
+import socket
+import threading
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import httpx
 
@@ -67,6 +73,17 @@ class LLM(Protocol):
     def stream(self, messages: Sequence[Message]) -> Iterator[Delta]: ...
 
 
+@runtime_checkable
+class Cancellable(Protocol):
+    """A model whose reply can be stopped from another thread."""
+
+    def cancel(self) -> None:
+        """End the reply in progress, and any reply started before :meth:`resume`."""
+
+    def resume(self) -> None:
+        """Let replies run again."""
+
+
 class OllamaLLM:
     """Streams chat replies from Ollama's ``/api/chat``."""
 
@@ -89,7 +106,14 @@ class OllamaLLM:
             # Same prompt, same seed, same machine: same reply. Keeps runs comparable.
             self._options["seed"] = seed
         self._think = think
-        self._client = client or httpx.Client(timeout=TIMEOUT)
+        self._client = client or httpx.Client(
+            timeout=TIMEOUT,
+            # A new connection for each reply, so cancel() can find the reply's socket.
+            limits=httpx.Limits(max_keepalive_connections=0),
+        )
+        self._lock = threading.Lock()
+        self._cancelled = False
+        self._socket: socket.socket | None = None
 
     @property
     def name(self) -> str:
@@ -104,8 +128,12 @@ class OllamaLLM:
         }
         if self._think is not None:
             body["think"] = self._think
+        if self._cancelled:
+            return
         try:
-            with self._client.stream("POST", self._url, json=body) as response:
+            with self._client.stream(
+                "POST", self._url, json=body, extensions={"trace": self._trace}
+            ) as response:
                 if response.is_error:
                     response.read()
                     raise self._http_error(response)
@@ -123,15 +151,51 @@ class OllamaLLM:
                     if data.get("done"):
                         yield Delta(stats=_stats(data))
                         return
-        except httpx.ConnectError as exc:
-            raise LLMError(
-                f"cannot reach Ollama at {self._base_url}; is it running? (ollama serve)"
-            ) from exc
-        except httpx.TimeoutException as exc:
-            raise LLMError(f"Ollama did not reply within {TIMEOUT.read:.0f} s") from exc
         except httpx.HTTPError as exc:
-            raise LLMError(f"request to Ollama failed: {exc}") from exc
-        raise LLMError("Ollama closed the reply before it was done")
+            if self._cancelled:
+                return
+            raise self._request_error(exc) from exc
+        finally:
+            with self._lock:
+                self._socket = None
+        if not self._cancelled:
+            raise LLMError("Ollama closed the reply before it was done")
+
+    def cancel(self) -> None:
+        """End the reply in progress from any thread; replies end at once until :meth:`resume`.
+
+        Ollama sends nothing, not even the response headers, until the first token, and on a
+        CPU reading the prompt takes a minute or more. Closing the stream would wait for that
+        token, so this shuts down the socket instead: the blocked read ends at once, and
+        Ollama stops once it sees the connection has gone.
+        """
+        with self._lock:
+            self._cancelled = True
+            if self._socket is not None:
+                _shutdown(self._socket)
+
+    def resume(self) -> None:
+        with self._lock:
+            self._cancelled = False
+
+    def _trace(self, event: str, info: dict[str, Any]) -> None:
+        # httpcore reports each connection it opens; keep the socket for cancel().
+        if event != "connection.connect_tcp.complete":
+            return
+        sock = info["return_value"].get_extra_info("socket")
+        with self._lock:
+            self._socket = sock
+            if self._cancelled:
+                _shutdown(sock)
+
+    def _request_error(self, exc: httpx.HTTPError) -> LLMError:
+        if isinstance(exc, httpx.ConnectError):
+            return LLMError(
+                f"cannot reach Ollama at {self._base_url}; is it running? (ollama serve)"
+            )
+        if isinstance(exc, httpx.TimeoutException):
+            return LLMError(f"Ollama did not reply within {TIMEOUT.read:.0f} s")
+        return LLMError(f"request to Ollama failed: {exc}")
 
     def _http_error(self, response: httpx.Response) -> LLMError:
         try:
@@ -157,6 +221,11 @@ class OllamaLLM:
         self.close()
 
 
+def _shutdown(sock: socket.socket) -> None:
+    with suppress(OSError):  # already closed
+        sock.shutdown(socket.SHUT_RDWR)
+
+
 def _stats(data: dict[str, Any]) -> GenerationStats:
     def seconds(key: str) -> float:
         return float(data.get(key, 0)) / 1e9
@@ -169,6 +238,35 @@ def _stats(data: dict[str, Any]) -> GenerationStats:
         generate_seconds=seconds("eval_duration"),
         truncated=data.get("done_reason") == "length",
     )
+
+
+@dataclass(frozen=True)
+class OllamaStatus:
+    reachable: bool
+    model_available: bool
+    detail: str
+
+
+def check_ollama(settings: Settings, client: httpx.Client | None = None) -> OllamaStatus:
+    """Check that Ollama answers and that the configured model has been pulled."""
+    url = str(settings.ollama_url).rstrip("/") + "/api/tags"
+    owns_client = client is None
+    http = client or httpx.Client(timeout=3.0)
+    try:
+        response = http.get(url)
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        return OllamaStatus(False, False, f"cannot reach Ollama at {settings.ollama_url}: {exc}")
+    finally:
+        if owns_client:
+            http.close()
+
+    names = {m.get("name", "") for m in response.json().get("models", [])}
+    # Ollama reports "qwen3:4b"; a bare "qwen3" means the ":latest" tag.
+    wanted = settings.llm_model if ":" in settings.llm_model else f"{settings.llm_model}:latest"
+    if wanted in names:
+        return OllamaStatus(True, True, f"model {wanted} is available")
+    return OllamaStatus(True, False, f"model {wanted} not found; run: ollama pull {wanted}")
 
 
 def make_llm(settings: Settings) -> OllamaLLM:
@@ -196,6 +294,7 @@ class FakeLLM:
         self._reply = reply
         self._thinking = thinking
         self._piece = piece
+        self._cancelled = threading.Event()
         self.calls: list[list[Message]] = []
 
     @property
@@ -205,12 +304,20 @@ class FakeLLM:
     def close(self) -> None:
         """Nothing to release; present so it can stand in for :class:`OllamaLLM`."""
 
+    def cancel(self) -> None:
+        self._cancelled.set()
+
+    def resume(self) -> None:
+        self._cancelled.clear()
+
     def stream(self, messages: Sequence[Message]) -> Iterator[Delta]:
         self.calls.append(list(messages))
         text = self._reply(messages) if callable(self._reply) else self._reply
         if self._thinking:
             yield Delta(thinking=self._thinking)
         for start in range(0, len(text), self._piece):
+            if self._cancelled.is_set():
+                return
             yield Delta(text=text[start : start + self._piece])
         prompt = sum(len(m.content) for m in messages)
         yield Delta(

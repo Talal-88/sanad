@@ -12,7 +12,7 @@ from sanad.answer import NOT_FOUND_REPLY
 from sanad.chunk import Chunk
 from sanad.config import Settings, get_settings
 from sanad.ingest import CHUNKS_FILE, _write_jsonl
-from sanad.llm import FakeLLM, OllamaLLM
+from sanad.llm import FakeLLM, OllamaLLM, OllamaStatus
 
 runner = CliRunner()
 
@@ -25,7 +25,7 @@ def indexed(
     monkeypatch.setenv("SANAD_EMBEDDING_MODEL", "fake")
     get_settings.cache_clear()
     monkeypatch.setattr(
-        cli, "check_ollama", lambda settings: cli.OllamaStatus(True, True, "model is available")
+        cli, "check_ollama", lambda settings: OllamaStatus(True, True, "model is available")
     )
     _write_jsonl(tmp_path / "processed" / CHUNKS_FILE, (c.to_dict() for c in sample_chunks))
     assert runner.invoke(cli.app, ["index"]).exit_code == 0
@@ -112,7 +112,7 @@ def test_missing_model_fails_before_loading_anything(
     monkeypatch.setattr(
         cli,
         "check_ollama",
-        lambda settings: cli.OllamaStatus(True, False, "model x not found; run: ollama pull x"),
+        lambda settings: OllamaStatus(True, False, "model x not found; run: ollama pull x"),
     )
     monkeypatch.setattr(cli, "_open_retriever", lambda *a: pytest.fail("should not load"))
     result = runner.invoke(cli.app, ["ask", "fees"])
@@ -124,7 +124,7 @@ def test_ask_without_index_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("SANAD_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("SANAD_EMBEDDING_MODEL", "fake")
     get_settings.cache_clear()
-    monkeypatch.setattr(cli, "check_ollama", lambda settings: cli.OllamaStatus(True, True, "ok"))
+    monkeypatch.setattr(cli, "check_ollama", lambda settings: OllamaStatus(True, True, "ok"))
     result = runner.invoke(cli.app, ["ask", "fees"])
     get_settings.cache_clear()
     assert result.exit_code == 1

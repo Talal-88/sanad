@@ -35,7 +35,7 @@ models/
 
 # Frontend
 node_modules/
-frontend/dist/
+web/dist/
 
 # Editors and OS
 .vscode/

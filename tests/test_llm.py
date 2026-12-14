@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import socket
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
@@ -115,6 +119,99 @@ def test_unreachable_ollama() -> None:
 
     with pytest.raises(LLMError, match=r"cannot reach Ollama at http://ollama.test:11434/"):
         list(_llm(handler).stream(QUESTION))
+
+
+@contextmanager
+def _silent_server() -> Iterator[tuple[str, threading.Event, threading.Event]]:
+    """A server that takes a request and sends nothing back, as Ollama does while it reads
+    a long prompt. It notes when the request arrives and when the client hangs up."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    received, hung_up = threading.Event(), threading.Event()
+
+    def serve() -> None:
+        conn, _ = listener.accept()
+        with conn:
+            conn.recv(65536)
+            received.set()
+            conn.settimeout(10)
+            try:
+                while conn.recv(1024):
+                    pass
+            except TimeoutError:
+                return
+            except OSError:
+                pass  # a reset is a hang-up too
+            hung_up.set()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}", received, hung_up
+    finally:
+        listener.close()
+        thread.join(11)
+
+
+def test_cancel_ends_a_reply_still_waiting_for_its_first_token() -> None:
+    with _silent_server() as (url, received, hung_up):
+        llm = OllamaLLM(url, "qwen3:4b")
+        result: dict[str, Any] = {}
+
+        def ask() -> None:
+            try:
+                result["deltas"] = list(llm.stream(QUESTION))
+            except LLMError as exc:
+                result["error"] = exc
+
+        thread = threading.Thread(target=ask)
+        thread.start()
+        assert received.wait(5)
+
+        cancelled = time.monotonic()
+        llm.cancel()
+        thread.join(5)
+
+        assert not thread.is_alive(), "the reply did not end"
+        assert time.monotonic() - cancelled < 2
+        assert result == {"deltas": []}
+        assert hung_up.wait(5), "the connection was left open, so Ollama would go on"
+        llm.close()
+
+
+def test_cancel_before_a_reply_ends_it_at_once_until_resume() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        body = _ndjson({"message": {"role": "assistant", "content": "4"}}, DONE)
+        return httpx.Response(200, content=body)
+
+    llm = _llm(handler)
+    llm.cancel()
+    assert list(llm.stream(QUESTION)) == []
+    assert requests == []
+
+    llm.resume()
+    assert "".join(d.text for d in llm.stream(QUESTION)) == "4"
+    assert len(requests) == 1
+
+
+def test_cancel_after_a_reply_does_nothing_to_it() -> None:
+    llm = _llm(lambda request: httpx.Response(200, content=_ndjson(DONE)))
+    deltas = list(llm.stream(QUESTION))
+    llm.cancel()
+    llm.resume()
+    assert deltas == list(llm.stream(QUESTION))
+
+
+def test_fake_llm_stops_when_cancelled() -> None:
+    llm = FakeLLM("A long reply.", piece=2)
+    stream = llm.stream(QUESTION)
+    assert next(stream) == Delta(text="A ")
+    llm.cancel()
+    assert list(stream) == []
+    llm.resume()
+    assert "".join(d.text for d in llm.stream(QUESTION)) == "A long reply."
 
 
 def test_seed_can_be_left_out() -> None:

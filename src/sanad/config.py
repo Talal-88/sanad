@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     sources_file: Path = Field(
         default=Path("sources.yaml"), description="List of documents to download and index."
     )
+    web_dir: Path = Field(
+        default=Path("web/dist"), description="Built web app that `sanad serve` hosts."
+    )
 
     # Retrieval
     embedding_model: str = Field(default="BAAI/bge-m3", description="Hugging Face model id.")
