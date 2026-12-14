@@ -19,8 +19,10 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_defaults() -> None:
     settings = Settings()
     assert settings.embedding_model == "BAAI/bge-m3"
-    assert settings.llm_model == "qwen3:4b"
+    assert settings.llm_model == "qwen3:4b-instruct"
+    assert settings.llm_think is None
     assert settings.top_k == 8
+    assert (settings.llm_context, settings.llm_max_tokens) == (8192, 2048)
     assert settings.index_dir == Path("data") / "index"
 
 
@@ -39,6 +41,12 @@ def test_reads_dotenv_file(tmp_path: Path) -> None:
 
 def test_rejects_invalid_top_k(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SANAD_TOP_K", "0")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_rejects_a_context_too_small_for_the_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SANAD_LLM_CONTEXT", "1024")
     with pytest.raises(ValidationError):
         Settings()
 

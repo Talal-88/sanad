@@ -78,6 +78,12 @@ def test_citation_formats() -> None:
     assert chunk.citation == "law, Article الأولى, p. 3"
 
 
+def test_short_heading_keeps_the_last_two_levels() -> None:
+    chunk = Chunk(id="x", doc_id="v", text="t", page_start=1, page_end=1, heading="A › B › C")
+    assert chunk.short_heading == "B › C"
+    assert Chunk(id="y", doc_id="v", text="t", page_start=1, page_end=1).short_heading is None
+
+
 def test_search_method_option(data_dir: Path, sample_chunks: list[Chunk]) -> None:
     _write_jsonl(data_dir / "processed" / CHUNKS_FILE, (c.to_dict() for c in sample_chunks))
     assert runner.invoke(app, ["index"]).exit_code == 0
