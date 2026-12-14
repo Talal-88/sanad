@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-14
+
+Phase 4: cross-lingual answering.
+
+### Added
+
+- Ollama client that streams replies, keeps a reasoning model's thinking apart from its answer,
+  always sends the context size, and reports a stopped server or a missing model clearly. A
+  scripted fake model keeps tests and CI free of Ollama.
+- Grounded prompt: the question's language (Arabic or English) is detected from its letters,
+  and the retrieved passages become numbered sources that the model must use alone, cite as
+  `[n]`, and answer from in the question's language, or reply `NOT_FOUND`.
+- Citation checks that rewrite markers in any common form (`[1, 3]`, `[2-4]`, Arabic-Indic
+  digits) as `[1][3]` and drop numbers that point to no source, also while the answer streams.
+- Answer pipeline that emits the sources, the model's thinking and the answer as events, and
+  marks every answer as answered, uncited or not found.
+- `sanad ask`, which streams the answer and then lists the cited sources with their document,
+  pages and heading, and a line of timings and token counts.
+- Settings `SANAD_LLM_CONTEXT`, `SANAD_LLM_MAX_TOKENS` and `SANAD_LLM_THINK`.
+
+### Changed
+
+- The default model is `qwen3:4b-instruct`. Ollama's `qwen3:4b` tag is now a reasoning-only
+  build; on a real question it spent all 2,048 output tokens reasoning and wrote no answer
+  after 392 s on a CPU.
+
+### Notes
+
+- Hand-checked on eight questions on a CPU: six Vision 2040 questions were answered in the
+  question's language, each citing a passage from the other-language document; 23 of their
+  27 sentences are fully supported by the passages they cite and none states anything absent
+  from the passages; two questions the documents cannot answer got the not-found reply. An
+  answer took 80 to 130 s. Figures taken from flattened tables can be wrong; see the README.
+
 ## [0.3.1] - 2026-12-13
 
 ### Changed
@@ -90,6 +124,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.4.0]: https://github.com/Talal-88/sanad/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Talal-88/sanad/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Talal-88/sanad/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Talal-88/sanad/releases/tag/v0.2.0
