@@ -4,15 +4,18 @@ The embedding model, the index and the LLM client are loaded once, when the app 
 shared by every request:
 
 * ``GET /api/health`` reports the models, the index and whether Ollama is ready.
+* ``POST /api/ask`` streams an answer as server-sent events (see :func:`event_stream`).
 * ``GET /api/documents/{doc_id}`` serves a source PDF, so a citation can open its page.
 
-The server is meant for one person on one machine, so it binds to localhost.
+The server is meant for one person on one machine, so it binds to localhost and answers one
+question at a time: a small model on a CPU cannot generate two answers at useful speed.
 """
 
 from __future__ import annotations
 
+import json
 import threading
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -21,18 +24,20 @@ from typing import Protocol
 
 import anyio
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
 
 from sanad import __version__
-from sanad.answer import Searcher
+from sanad.answer import Answer, Answerer, AnswerText, Done, Event, Searcher, Source, SourcesFound
 from sanad.config import Settings, get_settings
 from sanad.embed import make_embedder
 from sanad.fusion import FusedHit
 from sanad.index import read_meta
-from sanad.llm import LLM, OllamaStatus, check_ollama, make_llm
+from sanad.llm import LLM, LLMError, OllamaStatus, check_ollama, make_llm
 from sanad.retrieve import Retriever
 from sanad.sources import load_sources
+
+BUSY_MESSAGE = "Sanad is already answering a question. Try again when it has finished."
 
 
 class Closeable(Protocol):
@@ -100,6 +105,11 @@ def load_services(settings: Settings) -> Services:
     )
 
 
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    limit: int | None = Field(default=None, ge=1, le=20, description="Passages to show the model.")
+
+
 class LLMHealth(BaseModel):
     model: str
     available: bool
@@ -119,6 +129,92 @@ class Health(BaseModel):
     indexed_chunks: int
     documents: list[DocumentInfo]
     llm: LLMHealth
+
+
+def source_json(source: Source) -> dict[str, object]:
+    chunk = source.chunk
+    return {
+        "number": source.number,
+        "chunk_id": chunk.id,
+        "doc_id": chunk.doc_id,
+        "citation": chunk.citation,
+        "heading": chunk.short_heading,
+        "page_start": chunk.page_start,
+        "page_end": chunk.page_end,
+        "text": chunk.text,
+    }
+
+
+def answer_json(answer: Answer) -> dict[str, object]:
+    stats = answer.stats
+    generation = stats.generation
+    return {
+        "question": answer.question,
+        "language": answer.language,
+        "text": answer.text,
+        "outcome": answer.outcome,
+        "model": answer.model,
+        "cited": [s.number for s in answer.cited_sources],
+        "stats": {
+            "retrieve_seconds": round(stats.retrieve_seconds, 3),
+            "generate_seconds": round(stats.generate_seconds, 3),
+            "prompt_tokens": generation.prompt_tokens if generation else None,
+            "output_tokens": generation.output_tokens if generation else None,
+            "truncated": generation.truncated if generation else False,
+        },
+    }
+
+
+def sse(event: str, data: Mapping[str, object]) -> str:
+    """One server-sent event. JSON keeps the data on a single line."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _event_sse(event: Event) -> str:
+    if isinstance(event, SourcesFound):
+        return sse("sources", {"sources": [source_json(s) for s in event.sources]})
+    if isinstance(event, AnswerText):
+        return sse("text", {"text": event.text})
+    if isinstance(event, Done):
+        return sse("done", answer_json(event.answer))
+    return sse("thinking", {"text": event.text})
+
+
+async def event_stream(
+    answerer: Answerer, question: str, slot: threading.Lock
+) -> AsyncIterator[str]:
+    """Stream one answer as events: ``sources``, ``thinking``, ``text``, then ``done``.
+
+    Any failure ends the stream with an ``error`` event instead. The pipeline blocks (it waits
+    on the embedding model and on Ollama), so each step runs in a worker thread. When the
+    client goes away the pipeline is closed, which closes the request to Ollama and stops the
+    generation.
+    """
+    if not slot.acquire(blocking=False):
+        yield sse("error", {"code": "busy", "message": BUSY_MESSAGE})
+        return
+    events: Iterator[Event] = answerer.stream(question)
+    try:
+        while True:
+            event = await anyio.to_thread.run_sync(next, events, None)
+            if event is None:
+                break
+            yield _event_sse(event)
+    except LLMError as exc:
+        yield sse("error", {"code": "llm", "message": str(exc)})
+    finally:
+        try:
+            # A disconnect cancels this task; the shield lets the close finish regardless.
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(_close, events)
+        finally:
+            slot.release()
+
+
+def _close(events: Iterator[Event]) -> None:
+    close = getattr(events, "close", None)
+    if close is not None:
+        close()
 
 
 def create_app(
@@ -141,6 +237,7 @@ def create_app(
             loaded.close()
 
     app = FastAPI(title="Sanad", version=__version__, lifespan=lifespan)
+    app.state.generation = threading.Lock()
 
     def _services(request: Request) -> Services:
         loaded: Services = request.app.state.services
@@ -162,6 +259,16 @@ def create_app(
             llm=LLMHealth(
                 model=svc.llm.name, available=status.model_available, detail=status.detail
             ),
+        )
+
+    @app.post("/api/ask")
+    def ask(body: AskRequest, request: Request) -> StreamingResponse:
+        svc = _services(request)
+        answerer = Answerer(svc.retriever, svc.llm, top_k=body.limit or svc.top_k)
+        return StreamingResponse(
+            event_stream(answerer, body.question, request.app.state.generation),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     @app.get("/api/documents/{doc_id}")
