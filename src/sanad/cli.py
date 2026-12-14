@@ -3,25 +3,28 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import httpx
 import typer
 
 from sanad import __version__
+from sanad.answer import Answer, Answerer, AnswerText, Done, Event, Thinking
 from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
 from sanad.index import IndexStateError, build_index
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
+from sanad.llm import LLMError, make_llm
 from sanad.ocr import available_languages, find_tessdata
 from sanad.retrieve import Retriever
 from sanad.sources import load_sources
 
 app = typer.Typer(
     name="sanad",
-    help="Cross-lingual question answering over Omani public documents.",
+    help="Cross-lingual question answering over Oman Vision 2040, with exact citations.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -206,14 +209,7 @@ def search_index(
     """Search the index and print the best matching passages with their citations."""
     settings = get_settings()
     methods = _parse_methods(method) if method else settings.search_methods
-    embedder = _load_embedder(settings.embedding_model)
-    try:
-        retriever = Retriever.open(settings.index_dir, embedder, methods=methods)
-    except IndexStateError as exc:
-        typer.echo(f"[FAIL] {exc}", err=True)
-        raise typer.Exit(code=1) from exc
-
-    with retriever:
+    with _open_retriever(settings, methods) as retriever:
         hits = retriever.search(query, limit or settings.top_k)
     if not hits:
         typer.echo("no matching passages")
@@ -224,6 +220,98 @@ def search_index(
         if hit.chunk.heading:
             typer.echo(f"   {hit.chunk.heading}")
         typer.echo(f"   {_snippet(hit.chunk.text)}")
+
+
+def _open_retriever(settings: Settings, methods: list[SearchMethod]) -> Retriever:
+    embedder = _load_embedder(settings.embedding_model)
+    try:
+        return Retriever.open(settings.index_dir, embedder, methods=methods)
+    except IndexStateError as exc:
+        typer.echo(f"[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("ask")
+def ask_question(
+    question: str = typer.Argument(..., help="Question, in Arabic or English."),
+    limit: int | None = typer.Option(
+        None, "--limit", "-k", min=1, max=20, help="Passages shown to the model. Default: top_k."
+    ),
+    model: str | None = typer.Option(
+        None, "--model", help="Ollama model tag. Default: llm_model setting."
+    ),
+    show_thinking: bool = typer.Option(
+        False, "--show-thinking", help="Print the model's reasoning as it thinks."
+    ),
+) -> None:
+    """Answer a question from the documents, citing the passages the answer uses."""
+    settings = get_settings()
+    if model:
+        settings = settings.model_copy(update={"llm_model": model})
+    # Fail before the embedding model spends half a minute loading.
+    status = check_ollama(settings)
+    if not status.model_available:
+        typer.echo(f"[FAIL] ollama: {status.detail}", err=True)
+        raise typer.Exit(code=1)
+    retriever = _open_retriever(settings, settings.search_methods)
+    llm = make_llm(settings)
+    try:
+        answerer = Answerer(retriever, llm, top_k=limit or settings.top_k)
+        answer = _print_answer(answerer.stream(question), show_thinking)
+    except LLMError as exc:
+        typer.echo(f"\n[FAIL] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    finally:
+        llm.close()
+        retriever.close()
+
+    if answer.cited_sources:
+        typer.echo("\nSources:")
+        for source in answer.cited_sources:
+            heading = f" · {source.chunk.heading}" if source.chunk.heading else ""
+            typer.echo(f"  [{source.number}] {source.chunk.citation}{heading}")
+    if answer.outcome == "uncited":
+        typer.echo("\n[warn] the answer cites no source; check it with `sanad search`", err=True)
+    generation = answer.stats.generation
+    if generation and generation.truncated:
+        typer.echo("[warn] the reply hit SANAD_LLM_MAX_TOKENS and may be cut off", err=True)
+    typer.echo(f"\n{_answer_stats(answer)}")
+
+
+def _print_answer(events: Iterator[Event], show_thinking: bool) -> Answer:
+    """Print the answer as it streams; show that the model is thinking, or what it thinks."""
+    thinking = False
+    for event in events:
+        if isinstance(event, Thinking):
+            if show_thinking:
+                typer.secho(event.text, nl=False, dim=True, err=True)
+            elif not thinking:
+                typer.echo("thinking…", err=True)
+            thinking = True
+        elif isinstance(event, AnswerText):
+            if thinking and show_thinking:
+                typer.echo("\n", err=True)
+                show_thinking = False
+            typer.echo(event.text, nl=False)
+        elif isinstance(event, Done):
+            typer.echo()
+            return event.answer
+    raise AssertionError("answer stream ended without an answer")  # pragma: no cover
+
+
+def _answer_stats(answer: Answer) -> str:
+    stats = answer.stats
+    parts = [
+        f"{len(answer.sources)} passages",
+        f"retrieval {stats.retrieve_seconds:.1f} s",
+    ]
+    if stats.generation is not None:
+        g = stats.generation
+        parts.append(
+            f"{answer.model} {stats.generate_seconds:.1f} s "
+            f"({g.prompt_tokens:,} prompt tokens, {g.output_tokens:,} generated)"
+        )
+    return " · ".join(parts)
 
 
 @app.command()

@@ -196,6 +196,9 @@ class FakeLLM:
     def name(self) -> str:
         return "fake"
 
+    def close(self) -> None:
+        """Nothing to release; present so it can stand in for :class:`OllamaLLM`."""
+
     def stream(self, messages: Sequence[Message]) -> Iterator[Delta]:
         self.calls.append(list(messages))
         text = self._reply(messages) if callable(self._reply) else self._reply

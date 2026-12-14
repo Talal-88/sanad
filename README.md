@@ -193,6 +193,51 @@ fused. These are smoke tests, not a benchmark; the evaluation phase measures thi
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.
 
+## Answering
+
+Answers are written by a small language model that runs locally in
+[Ollama](https://ollama.com), so questions and documents never leave the machine. Install
+Ollama, then pull the default model (about 2.5 GB):
+
+```powershell
+ollama pull qwen3:4b
+```
+
+Ask in Arabic or English:
+
+```powershell
+uv run sanad ask "What are the goals for the health sector?"
+```
+
+```powershell
+uv run sanad ask "ما أولويات قطاع التعليم؟"
+```
+
+The answer is printed as it is written, in the language of the question, with numbered
+citations such as `[2]`. The cited sources follow, each with its document, pages and heading.
+`--show-thinking` prints the model's reasoning as it goes, `--model qwen3:1.7b` tries another
+model, and `-k` sets how many passages the model sees.
+
+### How answering works
+
+1. **Retrieval.** The question is searched as in `sanad search`, and the top passages
+   (`SANAD_TOP_K`, 8 by default) become numbered sources.
+2. **Prompt.** The model sees each source's heading and text, numbered `[1]` to `[n]` in rank
+   order, up to 12,000 characters. It is told to use only the sources, cite each sentence by
+   number, answer in the question's language, and reply `NOT_FOUND` if the sources do not
+   answer. Page numbers stay out of the prompt: the model cites numbers and Sanad turns them
+   into exact citations.
+3. **Generation.** `qwen3:4b` reasons before it answers. Ollama returns the reasoning apart
+   from the answer, so only the answer is shown. The context window is set explicitly
+   (`SANAD_LLM_CONTEXT`, 8,192 tokens), because Ollama silently cuts a prompt that does not fit.
+4. **Citation check.** Citation markers are rewritten in one form (`[1][3]`, also from Arabic
+   digits or `[1-3]`), and numbers that point to no source are removed, while the answer
+   streams. Each answer is marked *answered* (cites at least one source), *uncited* (cites
+   none; the CLI warns) or *not found* (the model replied `NOT_FOUND`, or nothing was
+   retrieved), which prints a plain message in the question's language instead.
+
+Tests and CI use a scripted fake model, so they never need Ollama.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
