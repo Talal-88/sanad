@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ask, getHealth, isAbort } from "./api";
+import { HealthBanner } from "./components/HealthBanner";
 import { QuestionForm } from "./components/QuestionForm";
 import { TurnView } from "./components/TurnView";
 import { applyEvent, isActive, newTurn, stopTurn, type Turn } from "./conversation";
@@ -25,9 +26,26 @@ export function App() {
     [health],
   );
 
-  useEffect(() => {
-    getHealth().then(setHealth, () => setUnreachable(true));
+  const checkHealth = useCallback(() => {
+    getHealth().then(
+      (report) => {
+        setHealth(report);
+        setUnreachable(false);
+      },
+      () => setUnreachable(true),
+    );
   }, []);
+
+  useEffect(checkHealth, [checkHealth]);
+
+  // Bring each new question into view above the sticky question box.
+  const turnCount = turns.length;
+  useEffect(() => {
+    if (turnCount === 0) return;
+    document
+      .getElementById(`turn-${nextId.current - 1}`)
+      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [turnCount]);
 
   function update(id: number, change: (turn: Turn) => Turn) {
     setTurns((all) => all.map((turn) => (turn.id === id ? change(turn) : turn)));
@@ -38,7 +56,7 @@ export function App() {
     setTurns((all) => [...all, newTurn(id, question, Date.now())]);
     const abort = new AbortController();
     controller.current = abort;
-    const onEvent = (event: AskEvent) => update(id, (turn) => applyEvent(turn, event, Date.now()));
+    const onEvent = (event: AskEvent) => handleEvent(id, event);
     try {
       await ask(question, onEvent, { signal: abort.signal });
     } catch (error) {
@@ -59,6 +77,12 @@ export function App() {
     }
   }
 
+  function handleEvent(id: number, event: AskEvent) {
+    update(id, (turn) => applyEvent(turn, event, Date.now()));
+    // The model failing usually means Ollama stopped; refresh the banner.
+    if (event.type === "error" && event.code === "llm") checkHealth();
+  }
+
   return (
     <main className="app">
       <header className="masthead">
@@ -67,13 +91,15 @@ export function App() {
         </h1>
         <p>Ask about Oman Vision 2040 in Arabic or English. Every answer cites its sources.</p>
         <p className="status" role="status">
-          {unreachable
-            ? "Cannot reach the Sanad server."
-            : health
-              ? `${health.indexed_chunks} passages indexed · ${health.llm.model}`
+          {health
+            ? `${health.indexed_chunks} passages indexed · ${health.llm.model}`
+            : unreachable
+              ? "Not connected."
               : "Connecting…"}
         </p>
       </header>
+
+      <HealthBanner health={health} unreachable={unreachable} onRecheck={checkHealth} />
 
       <section className="conversation" aria-label="Questions and answers">
         {turns.length === 0 ? (
@@ -90,7 +116,14 @@ export function App() {
             </ul>
           </div>
         ) : (
-          turns.map((turn) => <TurnView key={turn.id} turn={turn} documents={documents} />)
+          turns.map((turn) => (
+            <TurnView
+              key={turn.id}
+              turn={turn}
+              documents={documents}
+              onRetry={busy ? undefined : () => void handleAsk(turn.question)}
+            />
+          ))
         )}
       </section>
 

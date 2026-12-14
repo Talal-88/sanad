@@ -120,12 +120,40 @@ describe("App", () => {
     );
     render(<App />);
     await userEvent.type(screen.getByLabelText("Question"), "Health?{Enter}");
-    expect(await screen.findByText("Reading 0 passages…")).toBeTruthy();
+    expect(await screen.findByText(/^Reading 0 passages… \d+ s$/)).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 
     expect(await screen.findByText("Stopped.")).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy());
+  });
+
+  it("shows a banner when the model is not ready, and checks again", async () => {
+    vi.mocked(api.getHealth)
+      .mockResolvedValueOnce({
+        ...HEALTH,
+        llm: { ...HEALTH.llm, available: false, detail: "cannot reach Ollama" },
+      })
+      .mockResolvedValueOnce(HEALTH);
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toContain("cannot reach Ollama");
+
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(api.getHealth).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks the same question again after an error", async () => {
+    replay([{ type: "error", code: "llm", message: "cannot reach Ollama" }]);
+    render(<App />);
+    await userEvent.type(screen.getByLabelText("Question"), "Health?{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Ask again" }));
+
+    expect(api.ask).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.ask).mock.calls[1]?.[0]).toBe("Health?");
+    // A model failure also refreshes the health banner.
+    expect(vi.mocked(api.getHealth).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("treats a stream that ends without a result as an error", async () => {
