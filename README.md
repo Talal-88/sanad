@@ -154,7 +154,11 @@ every page under `data/processed/pages/`.
      most text is 9 pt;
    - joins the lines of a heading set over several lines by their position, since the PDF
      may store other text between them;
-   - reads a heading stored after the text under it ("مقدمة") before that text;
+   - reads a heading stored after the text under it ("مقدمة") before that text, and reads
+     large labels drawn under all the text that follows them, such as the steps of a diagram,
+     as text;
+   - does not take a number that finishes a phrase in a figure ("Value > 51.98 / or Top /
+     20 Countries") for a numbered heading;
    - treats a heading repeated on three or more pages ("Performance Indicators",
      "Objectives") as a label that never holds other headings;
    - counts sizes within 2 pt as one level, because sibling Arabic priorities are set at 22,
@@ -185,14 +189,12 @@ winget install --id UB-Mannheim.TesseractOCR
   are scanned artwork that OCR turns into noise, so they are listed as `skip_pages` in
   `sources.yaml` and left out. This also drops the short acknowledgements paragraph on English
   page 49.
-- Infographic pages have no reliable headings. On English page 10 numbers become a heading
-  ("20 Countries 5% 40% 10%"); on Arabic page 14 the labels of a diagram become the heading
-  of the rest of the introduction; and the title of the national priorities diagram (Arabic
-  page 17) is stored after the diagram, so it heads nothing.
+- The title of the national priorities diagram (Arabic page 17) is stored after the diagram,
+  so it heads nothing.
 - Nothing in the layout closes the chapter of priorities, so in Arabic the closing chapter
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
-  together, so the last two levels of a path average 136 characters.
+  together, so the last two levels of a path average 135 characters.
 
 #### Measured
 
@@ -204,17 +206,17 @@ the two versions because table rows now name their columns.
 | | Arabic, 0.5.0 | Arabic, now | English, 0.5.0 | English, now |
 |---|---|---|---|---|
 | Chunks on the priority pages (20 to 43) that name their priority | 9 of 39 | 37 of 37 | 32 of 56 | 42 of 42 |
-| Chunks of the introduction, conclusion and SDG pages that name their section | 6 of 8 | 9 of 10 | 4 of 19 | 11 of 11 |
+| Chunks of the introduction, conclusion and SDG pages that name their section | 6 of 8 | 10 of 10 | 4 of 19 | 11 of 11 |
 | Chunks that contain the running footer | 25 | 0 | 1 | 0 |
-| Characters of page text found in no chunk | 873 of 53,019 | 71 of 57,108 | 6,385 of 66,311 | 25 of 68,046 |
-| Chunks | 53 | 54 | 85 | 64 |
+| Characters of page text found in no chunk | 873 of 53,019 | 71 of 57,108 | 6,385 of 66,311 | 18 of 68,046 |
+| Chunks | 53 | 54 | 85 | 63 |
 
 The lost text was the largest fault. Version 0.5.0 dropped pages as if they were an index (an
 index page is mostly heading-sized lines, and 11 pt text counted as heading-sized against a
 9 pt body): English pages 7, 8, 11, 12, 14 and 44, which hold the Royal Directives, the first
 page of the address by His Majesty, the vision statement, two pages of the introduction and
 the first page of the closing chapter, and Arabic pages 6 and 14. What is still lost is heading
-lines with no text under them, such as "Targets" on English page 10. Every English path
+lines with no text under them, such as "Our Vision" on English page 10. Every English path
 started with "Vision Document", the cover title, which is also the running footer; it is now
 recognised as the document's name.
 

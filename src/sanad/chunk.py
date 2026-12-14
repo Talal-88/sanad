@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from sanad.extract import Line, Page
 from sanad.normalize import clean_text
@@ -95,7 +95,7 @@ class Chunk:
 
         In the Vision corpus the last two levels name a priority, with its strategic direction,
         and the part of it a passage comes from ("… › Performance Indicators"). They average
-        136 characters, against 163 for the full path, which also names the chapter.
+        135 characters, against 161 for the full path, which also names the chapter.
         """
         if not self.heading:
             return None
@@ -115,6 +115,8 @@ class _PageLine:
     right: float = 0.0
     joined: bool = False
     """The lines of one heading, joined (see :func:`_heading_blocks`)."""
+    carries_on: bool = False
+    """Finishes the phrase of the line set just above it (see :func:`_carry_on`)."""
 
 
 @dataclass(frozen=True)
@@ -214,7 +216,45 @@ def is_heading(line: _PageLine, body_size: float) -> bool:
         return False
     if line.font_size >= body_size + 1.5:
         return True
-    return line.bold and line.font_size >= body_size and bool(_NUMBERED.match(text))
+    return (
+        line.bold
+        and line.font_size >= body_size
+        and not line.carries_on
+        and bool(_NUMBERED.match(text))
+    )
+
+
+def _carry_on(lines: list[_PageLine], body: dict[int, float]) -> list[_PageLine]:
+    """Mark each bold numbered line that finishes the phrase of the line just above it.
+
+    In a figure, "Value > 51.98 / or Top / 20 Countries" is one phrase set over three lines,
+    and its last line would read as a numbered heading like "1.25 Fees". A heading starts
+    its own text, so a line that starts within a line's spacing under another, overlapping it
+    horizontally, carries on that line unless it ends a sentence or is a heading itself.
+    """
+    by_page: defaultdict[int, list[_PageLine]] = defaultdict(list)
+    for line in lines:
+        if line.bottom > 0:
+            by_page[line.page].append(line)
+
+    def under(above: _PageLine, line: _PageLine) -> bool:
+        return (
+            above.top < line.top <= above.bottom + 0.6 * line.font_size
+            and line.left < above.right
+            and above.left < line.right
+            and not above.text.endswith((".", "!", "?", ":", "؛", "؟"))
+            and not is_heading(above, body[line.page])
+        )
+
+    return [
+        replace(line, carries_on=True)
+        if line.bold
+        and line.bottom > 0
+        and _NUMBERED.match(line.text)
+        and any(under(above, line) for above in by_page[line.page] if above is not line)
+        else line
+        for line in lines
+    ]
 
 
 def _split_long(lines: list[_PageLine]) -> Iterator[list[_PageLine]]:
@@ -270,6 +310,8 @@ def chunk_sections(doc_id: str, pages: list[Page]) -> list[Chunk]:
       labels between them, in about the same size, are joined too; so are all the lines of a
       page that holds nothing but a title, and such a title page starts a new part.
     - A heading drawn above all the text before it on its page is read before that text.
+    - A heading drawn under all the text after it on its page heads none of it: it is a label
+      in a figure, and is read as text (see :func:`_figure_labels`).
     - A heading repeated on several pages ("Performance Indicators", "Objectives") is a
       label wherever its text appears: it names what follows but never holds other headings.
     - A heading that is the document's running header or footer is its name on the cover,
@@ -279,11 +321,14 @@ def chunk_sections(doc_id: str, pages: list[Page]) -> list[Chunk]:
     """
     lines = content_lines(pages)
     body = page_body_sizes(lines)
+    lines = _carry_on(lines, body)
     lines = _drop_index_pages(lines, body)
     labels = _labels(lines, body)
     lines = _heading_blocks(lines, body, labels)
     lines = _headings_first(lines, body, labels)
     heads = [line.text in labels or is_heading(line, body[line.page]) for line in lines]
+    for i in _figure_labels(lines, heads):
+        heads[i] = False
     title_pages = _title_pages(lines, heads)
     furniture = {_shape(text) for text in _boilerplate(pages) | _running(pages)}
     chunks: list[Chunk] = []
@@ -372,7 +417,7 @@ def _heading_blocks(
     for i, line in enumerate(lines):
         if line.bottom > 0 and line.text not in labels:
             by_page[line.page].append(i)
-    replace: dict[int, _PageLine] = {}
+    joined_at: dict[int, _PageLine] = {}
     drop: set[int] = set()
     for page, found in by_page.items():
         heads = {i for i in found if is_heading(lines[i], body[page])}
@@ -398,7 +443,7 @@ def _heading_blocks(
                 continue
             parts = [lines[i] for i in block]
             text = " ".join(part.text for part in parts)
-            replace[min(block)] = _PageLine(
+            joined_at[min(block)] = _PageLine(
                 page,
                 text,
                 max(part.font_size for part in parts),
@@ -410,7 +455,7 @@ def _heading_blocks(
                 joined=len(text) <= MAX_HEADING_BLOCK_CHARS,
             )
             drop.update(i for i in block if i != min(block))
-    return [replace.get(i, line) for i, line in enumerate(lines) if i not in drop]
+    return [joined_at.get(i, line) for i, line in enumerate(lines) if i not in drop]
 
 
 def _next_line(above: _PageLine, line: _PageLine) -> bool:
@@ -451,6 +496,32 @@ def _headings_first(
                 continue
         out.append(line)
     return out
+
+
+def _figure_labels(lines: list[_PageLine], heads: list[bool]) -> set[int]:
+    """Headings drawn under all the text that follows them on their page, in its column.
+
+    A heading sits above the text it heads. On page 14 of the Arabic Vision document the
+    four steps of a diagram ("الأولويات الوطنية" … "خطط التنمية الخمسية"), set large and bold,
+    are stored before the page's paragraph but drawn under it. A heading with no text after it
+    on its page is left alone: its text starts on the next page.
+    """
+    found: set[int] = set()
+    for i, line in enumerate(lines):
+        if not heads[i] or line.bottom <= 0:
+            continue
+        after = []
+        for j in range(i + 1, len(lines)):
+            if lines[j].page != line.page:
+                break
+            if not heads[j]:
+                after.append(lines[j])
+        if after and all(
+            0 < other.bottom <= line.top and other.left < line.right and line.left < other.right
+            for other in after
+        ):
+            found.add(i)
+    return found
 
 
 def _labels(lines: list[_PageLine], body: dict[int, float]) -> set[str]:

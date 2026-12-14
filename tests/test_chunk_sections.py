@@ -238,6 +238,42 @@ def test_a_heading_beside_a_column_of_text_is_not_moved_before_it() -> None:
     assert chunks[-1].heading == "Second Column"
 
 
+def test_a_number_that_finishes_a_phrase_in_a_figure_is_not_a_heading() -> None:
+    page = Layout().add("Targets", 14, True).para()
+    page.add("Value", 8).add("> 51.98", 9, True).add("or Top", 8).add("20 Countries", 9, True)
+    page.para()
+    chunks = _laid_out(Layout().add("Our Vision", 14, True).para(), page)
+    assert [c.heading for c in chunks] == ["Our Vision", "Targets"]
+    assert "or Top\n20 Countries" in chunks[-1].text
+
+
+def test_a_numbered_heading_under_a_sentence_is_still_a_heading() -> None:
+    page = Layout().add("Fees", 14, True).para()
+    page.add("Students pay the fees listed below.", 9)
+    page.add("1.25 Visitors to Campus", 9, True).para()
+    chunks = _laid_out(page)
+    assert chunks[-1].heading == "Fees › 1.25 Visitors to Campus"
+
+
+def test_headings_drawn_under_the_text_after_them_are_figure_labels() -> None:
+    # The PDF stores a diagram's large labels first and draws them under the paragraph.
+    page = Layout()
+    for n, step in enumerate(("Priorities", "Directions", "Policies", "Plans")):
+        page.add(step, 21, True, y=340 + 90 * n)
+    page.y = 100
+    page.para()
+    chunks = _laid_out(Layout().add("Introduction", 22, True).para(), page)
+    assert {c.heading for c in chunks} == {"Introduction"}
+    assert chunks[-1].page_end == 2
+
+
+def test_a_heading_at_the_foot_of_a_page_heads_the_next_page() -> None:
+    first = Layout().add("Introduction", 22, True).para().add("Background", 14, True, y=780)
+    chunks = _laid_out(first, Layout().para())
+    assert chunks[-1].heading == "Introduction › Background"
+    assert chunks[-1].page_start == 2
+
+
 def test_a_title_page_in_two_sizes_is_one_heading_that_starts_a_new_part() -> None:
     chunks = _laid_out(
         Layout().add("Our Vision", 36, True).para(),
