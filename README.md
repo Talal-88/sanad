@@ -9,7 +9,9 @@ Ask a question in Arabic or English. Sanad finds the relevant passages in the of
 Vision 2040 document, published in Arabic and in English, and answers in your language. Every
 claim cites the document, section and page it came from.
 
-> Status: early development. See the roadmap below.
+> Status: search, cited answers and the web app work end to end on a laptop without a GPU.
+> Answer quality has only been smoke-tested so far; the evaluation phase measures it. See the
+> roadmap below.
 
 ## The problem
 
@@ -356,7 +358,33 @@ as the target for the non-oil share of GDP. 40% is the 2040 target for Omanis' s
 private-sector jobs; the documents give 91.6% for the non-oil share (English p. 31). The cited
 passage is a table whose labels and values were extracted as two separate lists.
 
-Eight questions are a smoke test, not an evaluation; the evaluation phase measures answer
+#### Re-checked in version 0.6
+
+After tables were read row by row and the documents re-ingested and re-indexed, that question
+and three that need a figure from an indicator table were asked again through `sanad ask`, with
+the same model and settings. Each answer was checked by hand against the table rows.
+
+| Question | Answer | Table row |
+|---|---|---|
+| What does Vision 2040 say about the role of the private sector? | No figure (see below) | Gives none: "New Indicator, under development" (English p. 35) |
+| What is the 2040 target for the non-oil share of GDP? | 91.6% | Right (English p. 31) |
+| ما المستهدف لنسبة إجمالي الدين العام إلى الناتج المحلي الإجمالي؟ | لا يتجاوز 60% in 2030 and 2040 | Right (both p. 31) |
+| What is Oman's baseline in the Global Innovation Index, and what is the 2040 target? | 32.8 (out of 100); above 51.98 or top 20 | Right (both p. 21) |
+
+For each question a search with the same settings put the passage holding the right table row
+first among the eight passages shown to the model, or second for the Arabic debt question.
+
+The private-sector answer no longer gives a wrong figure, but it is not fully supported. Of its
+four sentences, two are supported by the passages they cite. The other two say the private
+sector is key to "an enabling environment and effective policies", "creating employment" and
+"social well-being", which the cited passages do not say. The model was shown a table row with
+the Omanis' share of new private-sector jobs (11.6% in 2016), and did not use it.
+
+An answer took 95 to 137 s end to end, model loading included; the model took 65 to 105 s.
+Prompts are longer than before (3,011 to 4,664 tokens), because a table row now carries its
+column names.
+
+Twelve questions are a smoke test, not an evaluation; the evaluation phase measures answer
 quality on a larger question set.
 
 ### Limitations
@@ -368,6 +396,8 @@ quality on a larger question set.
   separate lists, so the model can pair them wrongly (see above). The indicator tables are
   read row by row since version 0.6 (see How ingestion works).
 - A sentence sometimes cites one of two passages that support it, or a weaker one.
+- A broad question can get general statements that the cited passages do not make (two of the
+  four sentences of the private-sector answer above).
 - The 4B model makes occasional spelling and grammar mistakes in Arabic.
 - Whether the documents answer a question is the model's decision; there is no retrieval-score
   threshold. A question they cannot answer still costs a full prompt read.
@@ -460,12 +490,12 @@ See [.env.example](.env.example) for every setting and its default.
 
 ## Roadmap
 
-1. Setup
-2. Corpus and ingestion
-3. Retrieval core
-4. Cross-lingual answering
-5. API and web UI
-6. Polish
+1. Setup (done)
+2. Corpus and ingestion (done)
+3. Retrieval core (done)
+4. Cross-lingual answering (done)
+5. API and web UI (done)
+6. Polish: tables read row by row, heading paths, lost pages (done)
 7. Evaluation
 8. Release
 
