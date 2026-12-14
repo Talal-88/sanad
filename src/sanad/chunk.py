@@ -7,11 +7,11 @@ in the document (the article of a law, or the heading of a policy section).
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 
-from sanad.extract import Page
+from sanad.extract import Line, Page
 from sanad.normalize import clean_text
 
 MAX_CHARS = 1500
@@ -35,6 +35,23 @@ _NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*\.?|[ivxlc]+\.|[A-Z]\.|\d+\))\s+\S", r
 MAX_HEADING_CHARS = 90
 
 SHORT_HEADING_LEVELS = 2
+
+HEADING_TOLERANCE = 2.0
+"""Points within which two heading sizes count as the same level. Designed documents set
+sibling headings in slightly different sizes: 22, 24 and 26 pt for the Arabic priorities."""
+PAGE_BODY_CHARS = 200
+"""A page with at least this much text measures its own body size; the English Vision
+document sets whole pages of body text in 11 pt where most of it is 9 pt."""
+LABEL_PAGES = 3
+"""A heading repeated on this many pages is a label, such as "Performance Indicators"."""
+RUNNING_PAGES = 3
+"""A line in the page margins repeated on this many pages is a running header or footer."""
+MARGIN = 0.08
+"""Share of the page height, at the top and at the bottom, that holds headers and footers."""
+MAX_HEADING_BLOCK_CHARS = 300
+"""A heading set over several lines is at most this long; a longer block is a paragraph set
+in a large font, such as the Arabic quotation on page 16 of the English Vision document."""
+_DIGITS = re.compile(r"[0-9٠-٩]+")
 
 # "الباب الأول", "الفصل الثاني", "Chapter 2", "Part One"
 _DIVISION = re.compile(r"^(?:الباب|الفصل|chapter|part)\s+\S+$", re.IGNORECASE)
@@ -76,8 +93,9 @@ class Chunk:
     def short_heading(self) -> str | None:
         """The last levels of the heading path, which name the topic.
 
-        Full paths average 212 characters in the Vision corpus, a fifth of the text; the last
-        two levels say what a passage is about in about half that.
+        In the Vision corpus the last two levels name a priority, with its strategic direction,
+        and the part of it a passage comes from ("… › Performance Indicators"). They average
+        136 characters, against 163 for the full path, which also names the chapter.
         """
         if not self.heading:
             return None
@@ -90,6 +108,40 @@ class _PageLine:
     text: str
     font_size: float
     bold: bool
+    top: float = 0.0
+    bottom: float = 0.0
+    """Vertical position on the page; both 0 when unknown."""
+    left: float = 0.0
+    right: float = 0.0
+    joined: bool = False
+    """The lines of one heading, joined (see :func:`_heading_blocks`)."""
+
+
+@dataclass(frozen=True)
+class _Heading:
+    size: float
+    text: str
+    label: bool = False
+
+
+def _shape(text: str) -> str:
+    """The text with every number replaced, so "Page 12" and "Page 13" match."""
+    return _DIGITS.sub("#", text)
+
+
+def _in_margin(line: Line, page: Page) -> bool:
+    if page.height <= 0 or line.bbox.y1 <= 0:
+        return False
+    return line.bbox.y1 <= MARGIN * page.height or line.bbox.y0 >= (1 - MARGIN) * page.height
+
+
+def _running(pages: list[Page]) -> set[str]:
+    """Running headers and footers: lines in the page margins that repeat, numbers aside, on
+    RUNNING_PAGES pages or more. Catches a footer with the page number set into it."""
+    seen: Counter[str] = Counter()
+    for page in pages:
+        seen.update({_shape(clean_text(ln.text)) for ln in page.lines if _in_margin(ln, page)})
+    return {text for text, count in seen.items() if count >= RUNNING_PAGES}
 
 
 def _boilerplate(pages: list[Page]) -> set[str]:
@@ -110,6 +162,7 @@ def _boilerplate(pages: list[Page]) -> set[str]:
 def content_lines(pages: list[Page]) -> list[_PageLine]:
     """Clean every line and drop page numbers and running headers or footers."""
     boilerplate = _boilerplate(pages)
+    running = _running(pages)
     out: list[_PageLine] = []
     for page in pages:
         for line in page.lines:
@@ -119,9 +172,11 @@ def content_lines(pages: list[Page]) -> list[_PageLine]:
                 or _PAGE_NUMBER.match(text)
                 or _TOC_ENTRY.search(text)
                 or text in boilerplate
+                or (_in_margin(line, page) and _shape(text) in running)
             ):
                 continue
-            out.append(_PageLine(page.number, text, line.font_size, line.bold))
+            x0, y0, x1, y1 = line.bbox
+            out.append(_PageLine(page.number, text, line.font_size, line.bold, y0, y1, x0, x1))
     return out
 
 
@@ -133,8 +188,25 @@ def body_font_size(lines: list[_PageLine]) -> float:
     return weight.most_common(1)[0][0] if weight else 0.0
 
 
+def page_body_sizes(lines: list[_PageLine]) -> dict[int, float]:
+    """The body size of each page: its own when it has PAGE_BODY_CHARS of text, otherwise
+    the document's. A page of short headings or captions has no body text to measure."""
+    document = body_font_size(lines)
+    by_page: defaultdict[int, list[_PageLine]] = defaultdict(list)
+    for line in lines:
+        by_page[line.page].append(line)
+    return {
+        page: body_font_size(page_lines)
+        if sum(len(ln.text) for ln in page_lines) >= PAGE_BODY_CHARS
+        else document
+        for page, page_lines in by_page.items()
+    }
+
+
 def is_heading(line: _PageLine, body_size: float) -> bool:
     """A short line set larger than the body text, or a bold numbered line like "1.25 Fees"."""
+    if line.joined:
+        return True
     text = line.text
     if len(text) > MAX_HEADING_CHARS or text.endswith((".", "،", ",", ";", ":")):
         return False
@@ -188,17 +260,35 @@ def _make_chunks(
 def chunk_sections(doc_id: str, pages: list[Page]) -> list[Chunk]:
     """Split a policy or strategy document into one chunk per section.
 
-    Headings are found by font size and numbering (see :func:`is_heading`). Their nesting
-    follows font size: a heading closes every open heading of the same or a smaller size, so
-    "Section 2 › 2.1 Attendance" is recovered without relying on numbering. A heading set over
-    two lines is joined. Headings with no text under them only add context to the next one.
+    Headings are found by font size and numbering against the body size of their page (see
+    :func:`is_heading`). Their nesting follows font size: a heading closes every open heading
+    of about the same or a smaller size, so "Section 2 › 2.1 Attendance" is recovered
+    without relying on numbering. Designed documents need a few more rules:
+
+    - A heading set over several lines is joined into one, from the lines' positions (see
+      :func:`_heading_blocks`). Headings that follow each other on a page with nothing but
+      labels between them, in about the same size, are joined too; so are all the lines of a
+      page that holds nothing but a title, and such a title page starts a new part.
+    - A heading drawn above all the text before it on its page is read before that text.
+    - A heading repeated on several pages ("Performance Indicators", "Objectives") is a
+      label wherever its text appears: it names what follows but never holds other headings.
+    - A heading that is the document's running header or footer is its name on the cover,
+      not a section.
+
+    Headings with no text under them only add context to the next one.
     """
     lines = content_lines(pages)
-    body_size = body_font_size(lines)
-    lines = _drop_index_pages(lines, body_size)
+    body = page_body_sizes(lines)
+    lines = _drop_index_pages(lines, body)
+    labels = _labels(lines, body)
+    lines = _heading_blocks(lines, body, labels)
+    lines = _headings_first(lines, body, labels)
+    heads = [line.text in labels or is_heading(line, body[line.page]) for line in lines]
+    title_pages = _title_pages(lines, heads)
+    furniture = {_shape(text) for text in _boilerplate(pages) | _running(pages)}
     chunks: list[Chunk] = []
-    stack: list[tuple[float, str]] = []  # (font size, heading text), outermost first
-    leaf: _PageLine | None = None
+    stack: list[_Heading] = []  # outermost first
+    leaf: _PageLine | None = None  # the last heading line, until text follows it
     current: list[_PageLine] = []
     count = 0
 
@@ -207,50 +297,195 @@ def chunk_sections(doc_id: str, pages: list[Page]) -> list[Chunk]:
         if not current:
             return
         count += 1
-        path = " › ".join(text for _, text in stack) or None
-        lead = stack[-1][1] if stack else None
+        path = " › ".join(h.text for h in stack) or None
+        lead = stack[-1].text if stack else None
         chunks.extend(
             _make_chunks(
                 doc_id, f"{doc_id}:s{count:03d}", current, article=None, heading=path, lead=lead
             )
         )
 
-    for line in lines:
-        if not is_heading(line, body_size):
-            current.append(line)
-            continue
-        joins_previous = (
-            leaf is not None
-            and not current
-            and leaf.page == line.page
-            and leaf.font_size == line.font_size
-            and stack
-        )
-        if joins_previous:
-            size, text = stack.pop()
-            stack.append((size, f"{text} {line.text}"))
-        else:
+    for line, head in zip(lines, heads, strict=True):
+        if line.text in labels:
+            # A label keeps ``leaf``: "Strategic Direction" sits between a priority's name and
+            # the rest of its heading.
             flush()
             current = []
-            while stack and stack[-1][0] <= line.font_size:
+            while stack and stack[-1].label:
                 stack.pop()
-            stack.append((line.font_size, line.text))
+            stack.append(_Heading(line.font_size, line.text, label=True))
+            continue
+        if leaf is not None and _continues(leaf, line, head, line.page in title_pages):
+            while stack[-1].label:
+                stack.pop()
+            top = stack.pop()
+            stack.append(_Heading(max(top.size, line.font_size), f"{top.text} {line.text}"))
+        elif head:
+            flush()
+            current = []
+            if line.page in title_pages:
+                stack.clear()
+            while stack and (
+                stack[-1].label or stack[-1].size <= line.font_size + HEADING_TOLERANCE
+            ):
+                stack.pop()
+            stack.append(_Heading(line.font_size, line.text))
+        else:
+            current.append(line)
+            leaf = None
+            continue
         leaf = line
+        if _shape(stack[-1].text) in furniture:
+            stack.pop()
+            leaf = None
     flush()
     return _merge_small(chunks)
 
 
-def _drop_index_pages(lines: list[_PageLine], body_size: float) -> list[_PageLine]:
-    """Drop pages that are mostly heading-sized lines: an index without dot leaders."""
+def _continues(leaf: _PageLine, line: _PageLine, head: bool, title_page: bool) -> bool:
+    """Whether ``line`` is the next line of the heading that ends with ``leaf``.
+
+    A line that is not a heading on its own, because it ends with a comma, still continues
+    a heading set in the same size and weight.
+    """
+    if line.page != leaf.page or (line.bold != leaf.bold and not title_page):
+        return False
+    if head:
+        return title_page or abs(line.font_size - leaf.font_size) <= HEADING_TOLERANCE
+    return line.font_size == leaf.font_size and len(line.text) <= MAX_HEADING_CHARS
+
+
+def _heading_blocks(
+    lines: list[_PageLine], body: dict[int, float], labels: set[str]
+) -> list[_PageLine]:
+    """Join the lines of each heading set over several lines into one line.
+
+    A heading's lines run down the page one under the other, in the same size and weight,
+    but a PDF may store other text between them, and a line that ends with a comma would
+    not read as a heading on its own. So the lines are matched by position: same size and
+    weight, each starting just under the one before and overlapping it horizontally. The
+    joined heading takes the place of its first line. A block longer than
+    MAX_HEADING_BLOCK_CHARS is a paragraph in a large font and becomes body text. Lines
+    without a position are left as they are.
+    """
+    by_page: defaultdict[int, list[int]] = defaultdict(list)
+    for i, line in enumerate(lines):
+        if line.bottom > 0 and line.text not in labels:
+            by_page[line.page].append(i)
+    replace: dict[int, _PageLine] = {}
+    drop: set[int] = set()
+    for page, found in by_page.items():
+        heads = {i for i in found if is_heading(lines[i], body[page])}
+        styles = {(lines[i].font_size, lines[i].bold) for i in heads}
+        candidates = [
+            i
+            for i in found
+            if i in heads
+            or (
+                (lines[i].font_size, lines[i].bold) in styles
+                and len(lines[i].text) <= MAX_HEADING_CHARS
+            )
+        ]
+        blocks: list[list[int]] = []
+        for i in sorted(candidates, key=lambda i: (lines[i].top, i)):
+            block = next((b for b in blocks if _next_line(lines[b[-1]], lines[i])), None)
+            if block is None:
+                blocks.append([i])
+            else:
+                block.append(i)
+        for block in blocks:
+            if len(block) < 2 or not heads.intersection(block):
+                continue
+            parts = [lines[i] for i in block]
+            text = " ".join(part.text for part in parts)
+            replace[min(block)] = _PageLine(
+                page,
+                text,
+                max(part.font_size for part in parts),
+                parts[0].bold,
+                parts[0].top,
+                parts[-1].bottom,
+                min(part.left for part in parts),
+                max(part.right for part in parts),
+                joined=len(text) <= MAX_HEADING_BLOCK_CHARS,
+            )
+            drop.update(i for i in block if i != min(block))
+    return [replace.get(i, line) for i, line in enumerate(lines) if i not in drop]
+
+
+def _next_line(above: _PageLine, line: _PageLine) -> bool:
+    """Whether ``line`` is the line set directly under ``above`` in the same style."""
+    if (above.font_size, above.bold) != (line.font_size, line.bold):
+        return False
+    lower = above.top + 0.3 * line.font_size < line.top <= above.bottom + 0.6 * line.font_size
+    overlaps = line.left < above.right and above.left < line.right
+    return lower and overlaps
+
+
+def _headings_first(
+    lines: list[_PageLine], body: dict[int, float], labels: set[str]
+) -> list[_PageLine]:
+    """Move a heading drawn above all the text before it on its page to the top of the page.
+
+    Some PDFs store a page's title after its text ("مقدمة" on page 12 of the Arabic Vision
+    document). A heading is only moved past text that starts below its first line, so a
+    heading at the top of a second column stays after the first column; it may stay after
+    other headings and labels.
+    """
+
+    def heading(line: _PageLine) -> bool:
+        return line.text in labels or is_heading(line, body[line.page])
+
+    out: list[_PageLine] = []
+    page_start = 0
+    for line in lines:
+        if out and out[-1].page != line.page:
+            page_start = len(out)
+        if line.bottom > 0 and heading(line):
+            at = len(out)
+            middle = line.top + line.font_size / 2
+            while at > page_start and out[at - 1].top >= middle:
+                at -= 1
+            if all(heading(ln) for ln in out[page_start:at]):
+                out.insert(at, line)
+                continue
+        out.append(line)
+    return out
+
+
+def _labels(lines: list[_PageLine], body: dict[int, float]) -> set[str]:
+    """Headings repeated on LABEL_PAGES pages or more."""
+    pages: defaultdict[str, set[int]] = defaultdict(set)
+    for line in lines:
+        if is_heading(line, body[line.page]):
+            pages[line.text].add(line.page)
+    return {text for text, found in pages.items() if len(found) >= LABEL_PAGES}
+
+
+def _title_pages(lines: list[_PageLine], heads: list[bool]) -> set[int]:
+    """Pages that hold nothing but heading lines: a title or divider page."""
+    pages: defaultdict[int, list[bool]] = defaultdict(list)
+    for line, head in zip(lines, heads, strict=True):
+        pages[line.page].append(head)
+    return {page for page, found in pages.items() if all(found)}
+
+
+def _drop_index_pages(lines: list[_PageLine], body: dict[int, float]) -> list[_PageLine]:
+    """Drop pages that are mostly heading-sized lines: an index without dot leaders.
+
+    A page whose other lines hold more text than its headings is not an index, but a page
+    with a diagram of labels and a paragraph about it.
+    """
     by_page: dict[int, list[_PageLine]] = {}
     for line in lines:
         by_page.setdefault(line.page, []).append(line)
-    index_pages = {
-        page
-        for page, page_lines in by_page.items()
-        if (heads := sum(is_heading(ln, body_size) for ln in page_lines)) >= 6
-        and heads >= 0.6 * len(page_lines)
-    }
+    index_pages = set()
+    for page, page_lines in by_page.items():
+        heads = [ln for ln in page_lines if is_heading(ln, body[page])]
+        head_chars = sum(len(ln.text) for ln in heads)
+        other_chars = sum(len(ln.text) for ln in page_lines) - head_chars
+        if len(heads) >= 6 and len(heads) >= 0.6 * len(page_lines) and head_chars > other_chars:
+            index_pages.add(page)
     return [line for line in lines if line.page not in index_pages]
 
 
