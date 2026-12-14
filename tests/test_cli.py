@@ -2,8 +2,9 @@ import httpx
 from typer.testing import CliRunner
 
 from sanad import __version__
-from sanad.cli import app, check_ollama
+from sanad.cli import app
 from sanad.config import Settings
+from sanad.llm import check_ollama
 
 runner = CliRunner()
 

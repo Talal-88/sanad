@@ -13,6 +13,7 @@ classifiers = [
     "Natural Language :: English",
 ]
 dependencies = [
+    "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic-settings>=2.6",
     "pymupdf>=1.25",
@@ -20,6 +21,7 @@ dependencies = [
     "qdrant-client>=1.12",
     "rank-bm25>=0.2.2",
     "typer>=0.15",
+    "uvicorn>=0.32",
 ]
 
 [project.scripts]

@@ -171,6 +171,35 @@ def _stats(data: dict[str, Any]) -> GenerationStats:
     )
 
 
+@dataclass(frozen=True)
+class OllamaStatus:
+    reachable: bool
+    model_available: bool
+    detail: str
+
+
+def check_ollama(settings: Settings, client: httpx.Client | None = None) -> OllamaStatus:
+    """Check that Ollama answers and that the configured model has been pulled."""
+    url = str(settings.ollama_url).rstrip("/") + "/api/tags"
+    owns_client = client is None
+    http = client or httpx.Client(timeout=3.0)
+    try:
+        response = http.get(url)
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        return OllamaStatus(False, False, f"cannot reach Ollama at {settings.ollama_url}: {exc}")
+    finally:
+        if owns_client:
+            http.close()
+
+    names = {m.get("name", "") for m in response.json().get("models", [])}
+    # Ollama reports "qwen3:4b"; a bare "qwen3" means the ":latest" tag.
+    wanted = settings.llm_model if ":" in settings.llm_model else f"{settings.llm_model}:latest"
+    if wanted in names:
+        return OllamaStatus(True, True, f"model {wanted} is available")
+    return OllamaStatus(True, False, f"model {wanted} not found; run: ollama pull {wanted}")
+
+
 def make_llm(settings: Settings) -> OllamaLLM:
     """The configured Ollama model."""
     return OllamaLLM(
