@@ -9,9 +9,85 @@ Ask a question in Arabic or English. Sanad finds the relevant passages in the of
 Vision 2040 document, published in Arabic and in English, and answers in your language. Every
 claim cites the document, section and page it came from.
 
+![An Arabic question about the public debt target, answered in Arabic in the web app. The answer cites passage 1, the English table row, and passage 4, the Arabic page; passage 1 is open.](docs/images/web-arabic-question.png)
+
+*An Arabic question from the evaluation set, answered in Arabic in 74 s on a laptop CPU. It
+cites the row of the English table [1] and the same page of the Arabic edition [4]; the
+English passage is open.*
+
 > Status: search, cited answers and the web app work end to end on a laptop without a GPU.
 > Retrieval and answers are measured on a written set of 70 questions; see
 > [Evaluation](#evaluation) for the results and their limits.
+
+## Quick start
+
+On Windows with PowerShell. You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/),
+[Ollama](https://ollama.com) and, for the web app, Node.js 24. The two models take about 5 GB
+of disk: 2.3 GB for BGE-M3, which `sanad index` downloads on first use, and 2.5 GB for
+`qwen3:4b-instruct`. Everything runs on the CPU.
+
+```powershell
+git clone https://github.com/Talal-88/sanad.git
+```
+
+```powershell
+cd sanad
+```
+
+The `embed` extra installs the libraries that run BGE-M3 (PyTorch and Transformers):
+
+```powershell
+uv sync --extra embed
+```
+
+```powershell
+ollama pull qwen3:4b-instruct
+```
+
+Download the two PDFs from their publisher, extract and chunk them, and build the search
+index:
+
+```powershell
+uv run sanad download
+```
+
+```powershell
+uv run sanad ingest
+```
+
+```powershell
+uv run sanad index
+```
+
+Check that everything is in place, then ask:
+
+```powershell
+uv run sanad doctor
+```
+
+`doctor` also checks Tesseract, which only scanned pages need. Every page Sanad keeps from these
+two documents has a text layer, so a Tesseract warning does not matter here.
+
+```powershell
+uv run sanad ask "What is the 2040 target for the non-oil sector's share of GDP?"
+```
+
+On the development machine (a laptop CPU, no GPU) an answer takes about a minute and a half,
+most of it the model reading the passages. For the web app:
+
+```powershell
+npm ci --prefix web
+```
+
+```powershell
+npm run --prefix web build
+```
+
+```powershell
+uv run sanad serve
+```
+
+Then open <http://127.0.0.1:8000>.
 
 ## The problem
 
@@ -27,6 +103,31 @@ An English question has to find the right passage in the Arabic document, and th
 Keyword search can't do this, because the words share no letters. Sanad uses a multilingual
 embedding model (BGE-M3) that places Arabic and English text in the same meaning space, and a
 small language model, run locally, writes an answer that cites the passages it used.
+
+```mermaid
+flowchart LR
+  subgraph ingest["Ingestion, once"]
+    pdf["Vision 2040 PDFs<br/>Arabic and English"] --> extract["Extraction<br/>tables, Arabic repair,<br/>hidden text, OCR"]
+    extract --> chunks["Chunks<br/>heading path, pages"]
+    chunks --> embed["BGE-M3<br/>dense and sparse vectors"]
+    embed --> qdrant[("Qdrant<br/>embedded")]
+    chunks --> bm25[("BM25")]
+  end
+  subgraph answer["Answering, per question"]
+    question["Question<br/>Arabic or English"] --> search["Search<br/>dense by default,<br/>RRF to fuse methods"]
+    qdrant --> search
+    bm25 -.-> search
+    search --> prompt["Top 8 passages,<br/>numbered"]
+    prompt --> llm["qwen3:4b-instruct<br/>through Ollama"]
+    llm --> check["Citation check"]
+  end
+  check --> cli["CLI<br/>sanad ask"]
+  check --> api["FastAPI<br/>server-sent events"] --> web["React web app"]
+```
+
+Every step runs on your machine. The dotted line is a search method that is off by default:
+keyword search (sparse vectors or BM25) can be fused in with `SANAD_SEARCH_METHODS`, and the
+[evaluation](#comparing-two-settings) shows what that trades.
 
 ## Development
 
@@ -452,6 +553,11 @@ uv run sanad serve
 Open <http://127.0.0.1:8000> and ask in Arabic or English. The answer appears as the model
 writes it, right to left for an Arabic question. Each citation is a button that opens the
 passage it cites, with a link that opens the PDF at that page. `--port` changes the port.
+
+![An English question about technology in healthcare, answered in English. The answer cites passage 1 from the English edition and passage 3 from the Arabic edition; the Arabic passage is open and reads right to left.](docs/images/web-english-question.png)
+
+*An English question answered from both editions, with the cited Arabic passage open. The
+short lines at the end of the passage are the labels of an infographic on that page.*
 
 To work on the page, keep `sanad serve` running and start Vite's dev server beside it. It
 reloads the page on every change and passes `/api` requests on to `sanad serve`:
