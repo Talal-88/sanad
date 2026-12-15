@@ -344,8 +344,10 @@ citations such as `[2]`. The cited sources follow, each with its document, pages
 4. **Citation check.** Citation markers are rewritten in one form (`[1][3]`, also from Arabic
    digits or `[1-3]`), and numbers that point to no source are removed, while the answer
    streams. Each answer is marked *answered* (cites at least one source), *uncited* (cites
-   none; the CLI warns) or *not found* (the model replied `NOT_FOUND`, or nothing was
-   retrieved), which prints a plain message in the question's language instead.
+   none; the CLI warns) or *not found* (the model's reply starts or ends with `NOT_FOUND`, or
+   nothing was retrieved), which prints a plain message in the question's language instead.
+   The marker itself is never shown. A reply that ends with it has already streamed its first
+   part, so the CLI marks that part withdrawn and the web app clears it.
 
 Tests and CI use a scripted fake model, so they never need Ollama.
 
@@ -467,8 +469,10 @@ Then open <http://localhost:5173>.
   sent while another is being answered gets a "busy" reply.
 - `POST /api/ask` streams server-sent events: `sources` as soon as retrieval is done, then
   `thinking` and `text` pieces as the model writes them, then `done` with the cited sources
-  and timings, or an `error`. The browser's `EventSource` can only send GET requests, so the
-  page reads the stream from `fetch` and parses the events itself.
+  and timings, or an `error`. `withdrawn` clears the text sent so far, when the model ends
+  its reply by saying the sources do not answer; the not-found message follows. The
+  browser's `EventSource` can only send GET requests, so the page reads the stream from
+  `fetch` and parses the events itself.
 - Stop closes the request. Ollama sends nothing while it reads the prompt, which can take
   more than a minute, so the server does not wait for the model's next words: it shuts down
   its connection to Ollama, which makes Ollama stop, and frees the slot at once.

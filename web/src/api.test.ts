@@ -31,6 +31,7 @@ describe("ask", () => {
       sseResponse(
         'event: sources\ndata: {"sources": [{"number": 1, "doc_id": "d"}]}\n\nevent: thi',
         'nking\ndata: {"text": "hmm"}\n\nevent: text\ndata: {"text": "Refunded [1]."}\n\n',
+        "event: withdrawn\ndata: {}\n\n",
         'event: done\ndata: {"outcome": "answered", "cited": [1]}\n\nevent: future\ndata: {}\n\n',
       ),
     );
@@ -45,9 +46,10 @@ describe("ask", () => {
       question: "How are fees refunded?",
       limit: 4,
     });
-    expect(events.map((e) => e.type)).toEqual(["sources", "thinking", "text", "done"]);
+    expect(events.map((e) => e.type)).toEqual(["sources", "thinking", "text", "withdrawn", "done"]);
     expect(events[2]).toEqual({ type: "text", text: "Refunded [1]." });
-    expect(events[3]).toMatchObject({ type: "done", answer: { outcome: "answered", cited: [1] } });
+    expect(events[3]).toEqual({ type: "withdrawn" });
+    expect(events[4]).toMatchObject({ type: "done", answer: { outcome: "answered", cited: [1] } });
   });
 
   it("passes on errors the server reports in the stream", async () => {

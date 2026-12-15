@@ -79,6 +79,20 @@ def test_not_found_answer_lists_no_sources(indexed: Path, monkeypatch: pytest.Mo
     assert "Sources:" not in result.output
 
 
+def test_answer_ending_not_found_is_withdrawn(
+    indexed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use_llm(monkeypatch, FakeLLM("The handbook does not say who won.\nNOT_FOUND"))
+    result = runner.invoke(cli.app, ["ask", "Who won the 1990 World Cup?"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[0] == "The handbook does not say who won."
+    assert lines[1].startswith("[withdrawn: ")
+    assert lines[2] == NOT_FOUND_REPLY["en"]
+    assert "NOT_FOUND" not in result.output
+    assert "Sources:" not in result.output
+
+
 def test_uncited_answer_is_flagged(indexed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _use_llm(monkeypatch, FakeLLM("Fees are refunded."))
     result = runner.invoke(cli.app, ["ask", "tuition fees refunded"])

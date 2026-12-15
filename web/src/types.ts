@@ -51,5 +51,7 @@ export type AskEvent =
   | { type: "sources"; sources: Source[] }
   | { type: "thinking"; text: string }
   | { type: "text"; text: string }
+  /** The text so far is withdrawn: the model ended by saying the sources do not answer. */
+  | { type: "withdrawn" }
   | { type: "done"; answer: AnswerResult }
   | { type: "error"; code: string; message: string };

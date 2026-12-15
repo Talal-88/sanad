@@ -73,6 +73,8 @@ function toEvent({ event, data }: SseMessage): AskEvent | null {
     case "thinking":
     case "text":
       return { type: event, text: String(payload.text) };
+    case "withdrawn":
+      return { type: "withdrawn" };
     case "done":
       return { type: "done", answer: payload as unknown as AnswerResult };
     case "error":

@@ -55,6 +55,8 @@ export function applyEvent(turn: Turn, event: AskEvent, now: number): Turn {
       };
     case "text":
       return { ...turn, text: turn.text + event.text, status: "writing" };
+    case "withdrawn":
+      return { ...turn, text: "" };
     case "done":
       return {
         ...turn,
