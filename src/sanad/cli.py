@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -14,11 +16,37 @@ from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
+from sanad.evaluation.answers import (
+    Run,
+    append_result,
+    failed,
+    format_summary,
+    judge,
+    progress_line,
+    read_results,
+    summarize,
+)
+from sanad.evaluation.questions import (
+    DEFAULT_QUESTIONS,
+    Question,
+    QuestionSetError,
+    check_against_chunks,
+    load_questions,
+)
+from sanad.evaluation.retrieval import (
+    ALL_METHODS,
+    METHOD_SETS,
+    evaluate_retrieval,
+    format_report,
+    to_json,
+)
 from sanad.index import IndexStateError, build_index, outdated, read_meta
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
+from sanad.language import Language
 from sanad.llm import LLMError, check_ollama, make_llm
 from sanad.ocr import available_languages, find_tessdata
-from sanad.retrieve import Retriever
+from sanad.retrieve import CANDIDATES, Retriever
+from sanad.sources import Language as SourceLanguage
 from sanad.sources import load_sources
 
 app = typer.Typer(
@@ -27,6 +55,11 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+eval_app = typer.Typer(
+    help="Measure retrieval and answers on the evaluation question set.",
+    no_args_is_help=True,
+)
+app.add_typer(eval_app, name="eval")
 
 
 def _version_callback(value: bool) -> None:
@@ -386,3 +419,193 @@ def _check_index(settings: Settings) -> None:
         typer.echo(f"[warn] index: {problem}")
     else:
         typer.echo(f"[ok  ] index: the {meta.chunks} ingested chunks, embedded with {meta.model}")
+
+
+_QUESTIONS_OPTION = typer.Option(
+    DEFAULT_QUESTIONS, "--questions", "-q", help="Question set (YAML).", dir_okay=False
+)
+
+
+def _load_question_set(path: Path) -> list[Question]:
+    try:
+        return load_questions(path)
+    except FileNotFoundError as exc:
+        typer.echo(f"[FAIL] no question set at {path}", err=True)
+        raise typer.Exit(code=1) from exc
+    except QuestionSetError as exc:
+        typer.echo(f"[FAIL] {path}: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@eval_app.command("questions")
+def eval_questions(questions: Path = _QUESTIONS_OPTION) -> None:
+    """Count the questions and check their pages and figures against the ingested text."""
+    settings = get_settings()
+    question_set = _load_question_set(questions)
+    answerable = [q for q in question_set if q.answerable]
+    by_language = ", ".join(
+        f"{sum(q.language == lang for q in answerable)} {lang}" for lang in ("ar", "en")
+    )
+    typer.echo(
+        f"{len(question_set)} questions: {len(answerable)} answerable ({by_language}), "
+        f"{len(question_set) - len(answerable)} the documents do not answer; "
+        f"{sum(bool(q.figures) for q in question_set)} expect figures"
+    )
+    try:
+        chunks = load_chunks(settings.processed_dir)
+    except FileNotFoundError:
+        typer.echo("[warn] no ingested chunks to check the pages against; run `sanad ingest`")
+        return
+    problems = check_against_chunks(question_set, chunks)
+    for problem in problems:
+        typer.echo(f"[warn] {problem}")
+    if not problems:
+        typer.echo("[ok  ] every answering page and expected figure is in the ingested text")
+
+
+DEFAULT_RESULTS = Path("eval/results")
+
+
+def _document_languages(settings: Settings) -> dict[str, Language]:
+    """The language each source document is written in, by document id."""
+    return {
+        s.id: "ar" if s.language == SourceLanguage.ARABIC else "en"
+        for s in load_sources(settings.sources_file)
+    }
+
+
+@eval_app.command("retrieval")
+def eval_retrieval(
+    questions: Path = _QUESTIONS_OPTION,
+    output: Path = typer.Option(  # noqa: B008
+        DEFAULT_RESULTS / "retrieval.json",
+        "--output",
+        "-o",
+        help="Where to write the ranks of every question (JSON).",
+        dir_okay=False,
+    ),
+) -> None:
+    """Rank every question with each search method and their combinations, and report how
+    high the first passage from an answering page comes."""
+    settings = get_settings()
+    question_set = _load_question_set(questions)
+    languages = _document_languages(settings)
+    unknown = sorted({d for q in question_set for d in q.pages} - set(languages))
+    if unknown:
+        typer.echo(f"[FAIL] documents not in the sources file: {', '.join(unknown)}", err=True)
+        raise typer.Exit(code=1)
+
+    with _open_retriever(settings, list(ALL_METHODS)) as retriever:
+        started = time.perf_counter()
+        results = evaluate_retrieval(retriever, question_set, languages)
+        elapsed = time.perf_counter() - started
+    for line in format_report(results, METHOD_SETS):
+        typer.echo(line)
+
+    meta = read_meta(settings.index_dir)
+    record = {
+        "sanad": __version__,
+        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "questions_file": questions.as_posix(),
+        "index": {"model": meta.model, "chunks": meta.chunks, "chunks_digest": meta.chunks_digest},
+        "candidates_per_method": CANDIDATES,
+        "seconds": round(elapsed, 1),
+        **to_json(results, METHOD_SETS),
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, ensure_ascii=False, indent=1) + "\n"
+    output.write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(f"\nsearched {len(question_set)} questions in {elapsed:.1f} s; wrote {output}")
+
+
+@eval_app.command("answers")
+def eval_answers(
+    questions: Path = _QUESTIONS_OPTION,
+    output: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--output",
+        "-o",
+        help="Results file (JSON lines). Default: named after the model, -k and methods.",
+        dir_okay=False,
+    ),
+    limit: int | None = typer.Option(
+        None, "--limit", "-k", min=1, max=20, help="Passages shown to the model. Default: top_k."
+    ),
+    method: list[str] | None = typer.Option(  # noqa: B008
+        None, "--method", "-m", help="dense, sparse or bm25 (repeatable). Default: setting."
+    ),
+    model: str | None = typer.Option(
+        None, "--model", help="Ollama model tag. Default: llm_model setting."
+    ),
+    only: list[str] | None = typer.Option(  # noqa: B008
+        None, "--only", help="Only these question ids (repeatable)."
+    ),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue a results file, skipping the questions it holds."
+    ),
+) -> None:
+    """Ask every question through the model, check each answer, and summarize the run.
+
+    Each answer is written to the results file as soon as it is checked, so a run that is
+    stopped can be continued with --resume.
+    """
+    settings = get_settings()
+    if model:
+        settings = settings.model_copy(update={"llm_model": model})
+    question_set = _load_question_set(questions)
+    if only:
+        unknown = set(only) - {q.id for q in question_set}
+        if unknown:
+            typer.echo(f"[FAIL] unknown question id: {', '.join(sorted(unknown))}", err=True)
+            raise typer.Exit(code=2)
+        question_set = [q for q in question_set if q.id in only]
+    methods = _parse_methods(method) if method else settings.search_methods
+    run = Run(settings.llm_model, limit or settings.top_k, tuple(methods))
+    output = output or DEFAULT_RESULTS / f"answers-{run.slug()}.jsonl"
+
+    done = read_results(output) if output.exists() else []
+    if done and not resume:
+        typer.echo(
+            f"[FAIL] {output} already holds {len(done)} answers; "
+            "continue it with --resume, or choose another --output",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    other = next((r.run for r in done if r.run != run), None)
+    if other is not None:
+        typer.echo(f"[FAIL] {output} holds answers from another run: {other}", err=True)
+        raise typer.Exit(code=1)
+    done_ids = {r.id for r in done}
+    todo = [q for q in question_set if q.id not in done_ids]
+
+    if todo:
+        status = check_ollama(settings)
+        if not status.model_available:
+            typer.echo(f"[FAIL] ollama: {status.detail}", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Answering {len(todo)} questions; writing to {output}")
+        with _open_retriever(settings, methods) as retriever:
+            llm = make_llm(settings)
+            try:
+                answerer = Answerer(retriever, llm, top_k=run.top_k)
+                for n, question in enumerate(todo, start=1):
+                    started = time.perf_counter()
+                    try:
+                        answer = answerer.answer(question.text)
+                    except LLMError as exc:
+                        elapsed = time.perf_counter() - started
+                        result = failed(question, run, str(exc), seconds=elapsed)
+                    else:
+                        elapsed = time.perf_counter() - started
+                        result = judge(question, answer, run, seconds=elapsed)
+                    append_result(output, result)
+                    typer.echo(f"[{n:>2}/{len(todo)}] {progress_line(result)}")
+            finally:
+                llm.close()
+
+    wanted = {q.id for q in question_set}
+    results = [r for r in read_results(output) if r.id in wanted]
+    if results:
+        typer.echo("")
+        for line in format_summary(summarize(results)):
+            typer.echo(line)

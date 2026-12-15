@@ -10,8 +10,8 @@ Vision 2040 document, published in Arabic and in English, and answers in your la
 claim cites the document, section and page it came from.
 
 > Status: search, cited answers and the web app work end to end on a laptop without a GPU.
-> Answer quality has only been smoke-tested so far; the evaluation phase measures it. See the
-> roadmap below.
+> Retrieval and answers are measured on a written set of 70 questions; see
+> [Evaluation](#evaluation) for the results and their limits.
 
 ## The problem
 
@@ -185,7 +185,8 @@ winget install --id UB-Mannheim.TesseractOCR
   labels and numbers.
 - A few Arabic table cells are stored oddly in the PDF itself. On Arabic page 31 the 2030
   deficit target holds the digits 1 and 7 at the same position, and comes out as "%7-1 عجز"
-  where the English page has "-7% Deficit".
+  where the English page has "-7% Deficit". The 2040 target next to it comes out as
+  "%.5 -1 عجز" for "-1.5% Deficit".
 - The cover pages and the partners' logo pages (pages 7 and 48 in Arabic, 6 and 49 in English)
   are scanned artwork that OCR turns into noise, so they are listed as `skip_pages` in
   `sources.yaml` and left out. This also drops the short acknowledgements paragraph on English
@@ -196,6 +197,14 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
+- Some Arabic letters come out wrong. Some lam-alef ligatures have their letters swapped
+  ("الالمركزية" for "اللامركزية"), and "الله" comes out as "هلال" five times.
+- Arabic table rows do not all give a rank in the same order: most put the rank first
+  ("78 /190"), some the total ("140/4" for 4th of 140). The model misread one of them in the
+  [evaluation](#answers).
+- English page 16 holds a paragraph of Arabic text in white, under the English paragraph, so
+  it does not show on the page. Extraction keeps it, so one chunk of the English edition is
+  Arabic text.
 
 #### Measured
 
@@ -283,7 +292,11 @@ first, but only dense search alone also returned the matching section of the *ot
 document, at ranks 2 to 6; with all three methods fused it fell out of the top 20. An earlier
 check on a corpus that included an Arabic law showed the same effect more sharply: English
 questions found the right article first with dense search alone and at 13th to 18th place when
-fused. These are smoke tests, not a benchmark; the evaluation phase measures this properly.
+fused. The [evaluation](#retrieval) measured the same effect on 60 questions: dense search put
+an answering page of the other edition in the top 8 for 77% of them, dense + BM25 for 5%. Run
+through the model, dense + BM25 answered slightly better on this corpus, whose documents exist
+in both languages, which is why it is an option and not the default
+([comparison](#comparing-two-settings)).
 
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.
@@ -396,8 +409,8 @@ An answer took 95 to 137 s end to end, model loading included; the model took 65
 Prompts are longer than before (3,011 to 4,664 tokens), because a table row now carries its
 column names.
 
-Twelve questions are a smoke test, not an evaluation; the evaluation phase measures answer
-quality on a larger question set.
+Twelve questions are a smoke test, not an evaluation; the [evaluation](#answers) measures
+answers on 70 questions.
 
 ### Limitations
 
@@ -412,7 +425,8 @@ quality on a larger question set.
   four sentences of the private-sector answer above).
 - The 4B model makes occasional spelling and grammar mistakes in Arabic.
 - Whether the documents answer a question is the model's decision; there is no retrieval-score
-  threshold. A question they cannot answer still costs a full prompt read.
+  threshold, because none separates the questions in the [evaluation](#retrieval). A question
+  they cannot answer still costs a full prompt read.
 
 ## Web app
 
@@ -489,6 +503,209 @@ to finish the part of the prompt it is reading before it notices.
   straight away may start a little late.
 - Opening the PDF at the cited page relies on the browser's PDF viewer supporting `#page=`.
 
+## Evaluation
+
+Retrieval and answers are measured on a written question set,
+[eval/questions.yaml](eval/questions.yaml).
+
+### The question set
+
+- **70 questions.** The documents answer 60 of them, 30 asked in Arabic and 30 in English,
+  and do not answer the other 10.
+- **30 ask for a figure** from the performance-indicator tables, such as a 2040 target or a
+  baseline value. The other 30 are answered by the text: the Royal Directives, how the vision
+  was prepared, the strategic directions of the priorities, the closing chapter.
+- **Answering pages in both documents.** The two documents are the Arabic and English editions
+  of one text, so each answer is in both, and a question asked in English can be answered from
+  the English page or from the Arabic one. A passage counts as relevant when it comes from an
+  answering page.
+- **Expected figures.** A figure question lists the numbers a correct answer states, and an
+  answer passes when it writes each of them, in either script (`91.6` or `٩١٫٦`). A list of
+  alternatives covers a target stated in two ways: the table gives 91.6% for the non-oil share
+  of GDP, and the infographic on page 10 says "more than 90%".
+- **Questions the documents do not answer.** Two are off topic (the 2022 World Cup, the capital
+  of Japan). Eight ask about something close to what the documents cover that they do not
+  state: a target for the unemployment rate, the number of tourists, the population in 2040,
+  the cost of the vision, who heads its follow-up unit, VAT, a national railway, and the
+  number of public universities.
+
+Check the set against the ingested text:
+
+```powershell
+uv run sanad eval questions
+```
+
+It reports any answering page that no chunk covers, and any expected figure missing from the
+extracted text of its pages. On the current documents it reports one: the 2040 target for the
+current account deficit (-1.5%) is extracted as "%.5 -1" on Arabic page 31, so only the
+English page states it.
+
+**How the questions were written, and the bias that brings.** The developer wrote them after
+reading the extracted text of both documents, set each question's pages and figures by hand,
+and checked every figure against the page text with the command above. Questions written this
+way tend to reuse the documents' words, which favours keyword search over a real user's
+phrasing, and they ask only what the documents state clearly. They also come from one person.
+The results describe Sanad on this set, not on real users' questions.
+
+### Retrieval
+
+```powershell
+uv run sanad eval retrieval
+```
+
+Each question is searched once with each method (30 candidates each), and the rankings are
+fused by RRF in all seven combinations, so the combinations are compared on the same searches.
+For each combination the command records the rank of the first passage from an answering page:
+from either document, from the document in the question's language, and from the document in
+the other language. It prints a table for each, and writes every question's ranks to
+[eval/results/retrieval.json](eval/results/retrieval.json).
+
+Results on the 60 answerable questions, run on 15 December 2026 over the index of the 117
+chunks of version 0.6.0. Searching all 70 questions took 17 to 20 s once the model was loaded.
+
+| Methods | Either document: hit@1 | hit@5 | hit@8 | MRR@10 | Other-language document: hit@5 | hit@8 |
+|---|---|---|---|---|---|---|
+| Dense | 70% | 90% | 95% | 0.80 | 73% | 77% |
+| Sparse | 62% | 75% | 83% | 0.68 | 5% | 5% |
+| BM25 | 75% | 98% | 98% | 0.85 | 0% | 3% |
+| Dense + BM25 | 72% | 98% | 98% | 0.82 | 3% | 5% |
+| Dense + sparse + BM25 | 70% | 93% | 97% | 0.79 | 3% | 5% |
+
+hit@k is the share of questions with a passage from an answering page in the top k; the model
+sees the top 8 by default. MRR@10 is the mean of 1/rank of the first such passage, counting 0
+below rank 10. The other two combinations are in the command's output and the results file.
+
+- **Only dense search finds the other edition.** Dense search put the answering page of the
+  other-language edition in the top 8 for 77% of the questions. Every combination with a
+  keyword method did so for at most 18% (dense + sparse), because keyword methods only find
+  passages in the question's language and outvote dense search in the fusion.
+- **Keyword search finds the same-language page more often.** BM25 alone put an answering page
+  first for 75% of the questions and in the top 5 for 98%; dense search for 70% and 90%. The
+  question set favours keyword search, because its questions reuse the documents' words (see
+  above), so the gap may be smaller on real users' questions.
+- **Arabic passages are harder to find.** With dense search, an answering page from the Arabic
+  edition was in the top 8 for 83% of the Arabic questions and 60% of the English ones; from
+  the English edition, for 90% of the English questions and 93% of the Arabic ones. The
+  Arabic text has extraction errors (see [Known limitations](#known-limitations)) that may
+  contribute; this has not been measured.
+- **No score tells the questions the documents cannot answer.** The best dense score of the
+  10 such questions ranged from 0.353 to 0.637 (median 0.585), against 0.452 to 0.749 (median
+  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 5
+  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 27 answerable ones.
+  Sanad leaves that decision to the model.
+
+### Answers
+
+```powershell
+uv run sanad eval answers
+```
+
+Every question is asked through the model with the current settings (`-k`, `--method` and
+`--model` change them), and each answer is checked automatically:
+
+- **Answered with a citation**: the model wrote an answer that cites at least one passage.
+- **Cites a passage from an answering page**: at least one cited passage comes from a page
+  that answers the question, in either document.
+- **States the expected figures**: for a figure question, the answer writes every expected
+  number.
+- **Not found**: the model replied that the documents do not answer, which is right only for
+  the questions they do not answer.
+- **Language**: a written answer is in the language of the question.
+
+The command also records how long each answer took and how long the prompt was. It writes
+each result to a file under `eval/results/`, named after the model, `-k` and the search
+methods, as soon as the answer is checked, so a run of about two hours can be stopped and
+continued with `--resume`. `--only` asks a few questions by id.
+
+These checks are narrow. An answer can cite the right page and state the right figure and
+still add a sentence its passages do not support, and a text question has no figure to check.
+So a sample of answers is also checked by hand, sentence by sentence, in
+[eval/faithfulness.md](eval/faithfulness.md).
+
+Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search), run on
+15 December 2026 on the development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB
+RAM, no GPU, Ollama 0.40.21. All 70 questions took 2.5 hours.
+
+| Check | Result |
+|---|---|
+| Answerable questions answered with a citation | 58 of 60 (97%) |
+| ... that cite a passage from an answering page | 56 of 60 (93%) |
+| ... that were shown a passage from an answering page | 57 of 60 (95%) |
+| Figure questions whose answer states the expected figures | 28 of 30 (93%) |
+| Answerable questions the model said the documents do not answer | 1 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 |
+| Written answers in the language of the question | 59 of 59 |
+| Time per answer | median 90 s, 47 to 584 s |
+| Prompt length | median 3,558 tokens, 2,104 to 5,011 |
+
+What went wrong:
+
+- **Retrieval missed three questions.** For the inflation target (q05), the national
+  priorities (q36) and the government's future role in public services (q59), no passage from
+  an answering page was among the eight shown (dense ranks 13, 22 and 10). The model said the
+  documents do not answer q05, and answered q36 and q59 from other pages.
+- **One wrong figure.** Asked for Oman's 2018 rank on the security pillar of the Global
+  Competitiveness Index (4th of 140), the model answered "140 out of 140", citing the Arabic
+  table row. That row gives the rank as "140/4", while most Arabic rows put the rank first
+  ("78 /190").
+- **One reply mixed a sentence with `NOT_FOUND`.** For the four pillars of the vision (q48,
+  Arabic), the model wrote that the sources do not name them and then `NOT_FOUND` on its own
+  line. Sanad treats only a bare `NOT_FOUND` as not found, so this counted as an answer
+  without a citation. Passages from the answering pages had been shown.
+- **Time.** Answers to q23 to q35 took 181 to 584 s, against a median of 81 s (47 to 222 s)
+  for the other 57, although their prompts were no longer. The cause was not measured; the
+  machine was not idle during the run. A not-found reply still took 49 to 95 s, because the
+  model reads the whole prompt first.
+
+The hand check of twelve answers found 12 of 15 sentences supported by the passages they cite,
+1 supported by another passage the model was shown, and 2 that state something the passages
+do not: a target's "or top 10 countries" turned into "counts as top 10", and a definition of
+three-dimensional cities that adds ideas from nearby sentences. The details are in
+[eval/faithfulness.md](eval/faithfulness.md).
+
+#### Comparing two settings
+
+Retrieval suggested one alternative to the default: dense + BM25 put an answering page in the
+top 5 for 98% of the questions, against 95% in the top 8 for dense alone, so the model could
+read shorter prompts. Both settings were run through the model on all 70 questions on the same
+day and machine:
+
+```powershell
+uv run sanad eval answers -m dense -m bm25 -k 5
+```
+
+| Check | Dense, top 8 (default) | Dense + BM25, top 5 |
+|---|---|---|
+| Answerable questions answered with a citation | 58 of 60 | 59 of 60 |
+| ... that cite a passage from an answering page | 56 of 60 | 57 of 60 |
+| ... that were shown a passage from an answering page | 57 of 60 | 59 of 60 |
+| Figure questions whose answer states the expected figures | 28 of 30 | 30 of 30 |
+| Answerable questions the model said the documents do not answer | 1 of 60 | 1 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 | 10 of 10 |
+| Answers that cite an answering page of the other-language edition | 40 of 60 | 1 of 60 |
+| Prompt length, median | 3,558 tokens | 2,488 tokens |
+| Time per answer, median | 90 s | 91 s |
+| Time for the not-found replies to the 10 unanswerable questions, median | 77 s | 40 s |
+
+Five questions came out differently. Dense + BM25 found the inflation target (q05) and the
+government's future role (q59), which dense search had missed, and cited the English row for
+the security rank (q13) instead of the Arabic one the model misread. It stated the right share
+of private-sector jobs for Omanis (q03) but cited the infographic, which does not give it,
+instead of the table row it was also shown. For the four pillars (q48) it said the documents do
+not answer. Time per answer varied too much on this laptop to show the effect of shorter
+prompts; both runs had slow stretches. The not-found replies, whose time is almost all prompt
+reading, show it best.
+
+**The default stays dense search with 8 passages.** Dense + BM25 did better on 3 questions and
+worse on 1, a small difference on a set that favours keyword search (see
+[the question set](#the-question-set)). It gets there by showing passages in the question's
+language: 1 answer cited the other edition, against 40. Here that costs nothing, because the two
+editions say the same thing. But a corpus where some documents exist in one language only is
+the case Sanad is built for, and there keyword methods find same-language passages from other
+documents and push the answer down (see [Why dense only by default](#how-retrieval-works)).
+For a corpus where every document exists in both languages, `SANAD_SEARCH_METHODS=["dense","bm25"]`
+with `SANAD_TOP_K=5` measured slightly better and reads shorter prompts.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
@@ -508,7 +725,7 @@ See [.env.example](.env.example) for every setting and its default.
 4. Cross-lingual answering (done)
 5. API and web UI (done)
 6. Polish: tables read row by row, heading paths, lost pages (done)
-7. Evaluation
+7. Evaluation: a question set, retrieval and answer measurements, a hand check (done)
 8. Release
 
 ## License
