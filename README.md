@@ -10,8 +10,8 @@ Vision 2040 document, published in Arabic and in English, and answers in your la
 claim cites the document, section and page it came from.
 
 > Status: search, cited answers and the web app work end to end on a laptop without a GPU.
-> Answer quality has only been smoke-tested so far; the evaluation phase measures it. See the
-> roadmap below.
+> Retrieval and answers are measured on a written set of 70 questions; see
+> [Evaluation](#evaluation) for the results and their limits.
 
 ## The problem
 
@@ -197,6 +197,14 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
+- Some Arabic letters come out wrong. Some lam-alef ligatures have their letters swapped
+  ("الالمركزية" for "اللامركزية"), and "الله" comes out as "هلال" five times.
+- Arabic table rows do not all give a rank in the same order: most put the rank first
+  ("78 /190"), some the total ("140/4" for 4th of 140). The model misread one of them in the
+  [evaluation](#answers).
+- English page 16 holds a paragraph of Arabic text in white, under the English paragraph, so
+  it does not show on the page. Extraction keeps it, so one chunk of the English edition is
+  Arabic text.
 
 #### Measured
 
@@ -397,8 +405,8 @@ An answer took 95 to 137 s end to end, model loading included; the model took 65
 Prompts are longer than before (3,011 to 4,664 tokens), because a table row now carries its
 column names.
 
-Twelve questions are a smoke test, not an evaluation; the evaluation phase measures answer
-quality on a larger question set.
+Twelve questions are a smoke test, not an evaluation; the [evaluation](#answers) measures
+answers on 70 questions.
 
 ### Limitations
 
@@ -413,7 +421,8 @@ quality on a larger question set.
   four sentences of the private-sector answer above).
 - The 4B model makes occasional spelling and grammar mistakes in Arabic.
 - Whether the documents answer a question is the model's decision; there is no retrieval-score
-  threshold. A question they cannot answer still costs a full prompt read.
+  threshold, because none separates the questions in the [evaluation](#retrieval). A question
+  they cannot answer still costs a full prompt read.
 
 ## Web app
 
@@ -573,9 +582,8 @@ below rank 10. The other two combinations are in the command's output and the re
 - **Arabic passages are harder to find.** With dense search, an answering page from the Arabic
   edition was in the top 8 for 83% of the Arabic questions and 60% of the English ones; from
   the English edition, for 90% of the English questions and 93% of the Arabic ones. The
-  Arabic text has extraction errors that may contribute; this has not been measured. Some
-  lam-alef ligatures come out with their letters swapped ("الالمركزية" for "اللامركزية",
-  "لالزدهار" for "للازدهار"), and "الله" comes out as "هلال" five times.
+  Arabic text has extraction errors (see [Known limitations](#known-limitations)) that may
+  contribute; this has not been measured.
 - **No score tells the questions the documents cannot answer.** The best dense score of the
   10 such questions ranged from 0.353 to 0.637 (median 0.585), against 0.452 to 0.749 (median
   0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 5
@@ -608,6 +616,47 @@ continued with `--resume`. `--only` asks a few questions by id.
 These checks are narrow. An answer can cite the right page and state the right figure and
 still add a sentence its passages do not support, and a text question has no figure to check.
 So a sample of answers is also checked by hand, sentence by sentence, in
+[eval/faithfulness.md](eval/faithfulness.md).
+
+Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search), run on
+15 December 2026 on the development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB
+RAM, no GPU, Ollama 0.40.21. All 70 questions took 2.5 hours.
+
+| Check | Result |
+|---|---|
+| Answerable questions answered with a citation | 58 of 60 (97%) |
+| ... that cite a passage from an answering page | 56 of 60 (93%) |
+| ... that were shown a passage from an answering page | 57 of 60 (95%) |
+| Figure questions whose answer states the expected figures | 28 of 30 (93%) |
+| Answerable questions the model said the documents do not answer | 1 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 |
+| Written answers in the language of the question | 59 of 59 |
+| Time per answer | median 90 s, 47 to 584 s |
+| Prompt length | median 3,558 tokens, 2,104 to 5,011 |
+
+What went wrong:
+
+- **Retrieval missed three questions.** For the inflation target (q05), the national
+  priorities (q36) and the government's future role in public services (q59), no passage from
+  an answering page was among the eight shown (dense ranks 13, 22 and 10). The model said the
+  documents do not answer q05, and answered q36 and q59 from other pages.
+- **One wrong figure.** Asked for Oman's 2018 rank on the security pillar of the Global
+  Competitiveness Index (4th of 140), the model answered "140 out of 140", citing the Arabic
+  table row. That row gives the rank as "140/4", while most Arabic rows put the rank first
+  ("78 /190").
+- **One reply mixed a sentence with `NOT_FOUND`.** For the four pillars of the vision (q48,
+  Arabic), the model wrote that the sources do not name them and then `NOT_FOUND` on its own
+  line. Sanad treats only a bare `NOT_FOUND` as not found, so this counted as an answer
+  without a citation. Passages from the answering pages had been shown.
+- **Time.** Answers to q23 to q35 took 181 to 584 s, against a median of 81 s (47 to 222 s)
+  for the other 57, although their prompts were no longer. The cause was not measured; the
+  machine was not idle during the run. A not-found reply still took 49 to 95 s, because the
+  model reads the whole prompt first.
+
+The hand check of twelve answers found 12 of 15 sentences supported by the passages they cite,
+1 supported by another passage the model was shown, and 2 that state something the passages
+do not: a target's "or top 10 countries" turned into "counts as top 10", and a definition of
+three-dimensional cities that adds ideas from nearby sentences. The details are in
 [eval/faithfulness.md](eval/faithfulness.md).
 
 ## Configuration
