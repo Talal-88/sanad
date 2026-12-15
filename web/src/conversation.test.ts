@@ -71,6 +71,16 @@ describe("applyEvent", () => {
     expect(turn.status).toBe("writing");
   });
 
+  it("clears withdrawn text before the not-found message", () => {
+    const turn = play([
+      { type: "text", text: "The sources do not name them." },
+      { type: "withdrawn" },
+      { type: "text", text: "The documents do not answer this question." },
+    ]);
+    expect(turn.text).toBe("The documents do not answer this question.");
+    expect(turn.status).toBe("writing");
+  });
+
   it("records an error", () => {
     const turn = play([{ type: "error", code: "busy", message: "Already answering." }]);
     expect(turn.status).toBe("error");

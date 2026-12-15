@@ -12,6 +12,7 @@ from sanad.answer import (
     Event,
     SourcesFound,
     Thinking,
+    Withdrawn,
 )
 from sanad.chunk import Chunk
 from sanad.fusion import FusedHit
@@ -83,6 +84,7 @@ def test_thinking_is_passed_on_before_the_answer(sample_chunks: list[Chunk]) -> 
 def test_not_found_reply_is_replaced_by_a_message(sample_chunks: list[Chunk], reply: str) -> None:
     events = _events(Answerer(StubRetriever(sample_chunks), FakeLLM(reply)), "Who won in 1990?")
     assert _streamed_text(events) == NOT_FOUND_REPLY["en"]
+    assert not any(isinstance(e, Withdrawn) for e in events)  # nothing was shown to withdraw
     done = events[-1]
     assert isinstance(done, Done)
     assert done.answer.outcome == "not_found"
@@ -100,6 +102,43 @@ def test_reply_that_only_starts_like_the_marker_is_kept(sample_chunks: list[Chun
     llm = FakeLLM("NOTE: fees are refunded [4].")
     events = _events(Answerer(StubRetriever(sample_chunks), llm), "Refunds?")
     assert _streamed_text(events) == "NOTE: fees are refunded [4]."
+
+
+@pytest.mark.parametrize(
+    ("reply", "question"),
+    [
+        ("The sources do not name them.  \nNOT_FOUND", "What are the four pillars?"),
+        ("Fees are refunded [4]. NOT_FOUND.", "Who won in 1990?"),
+        # q48 of the evaluation, as qwen3:4b-instruct wrote it
+        ("لم يُذكر في المصادر الأربعة محورات رؤية عُمان 2040 بشكل محدد.  \nNOT_FOUND", "ما المحاور؟"),
+    ],
+)
+def test_reply_that_ends_with_the_marker_is_withdrawn(
+    sample_chunks: list[Chunk], reply: str, question: str
+) -> None:
+    events = _events(Answerer(StubRetriever(sample_chunks), FakeLLM(reply)), question)
+    kinds = [type(e).__name__ for e in events]
+    withdrawn = kinds.index("Withdrawn")
+    before = _streamed_text(events[:withdrawn])
+    assert before.strip() and "NOT" not in before
+    done = events[-1]
+    assert isinstance(done, Done)
+    assert _streamed_text(events[withdrawn:]) == done.answer.text
+    assert done.answer.text == NOT_FOUND_REPLY[done.answer.language]
+    assert done.answer.outcome == "not_found"
+    assert done.answer.cited_sources == []
+
+
+@pytest.mark.parametrize("reply", ["Fees are refunded [4]. NOTE", "Refunds are paid in OMAN [4]."])
+def test_end_that_only_looks_like_the_marker_is_released(
+    sample_chunks: list[Chunk], reply: str
+) -> None:
+    events = _events(Answerer(StubRetriever(sample_chunks), FakeLLM(reply)), "Refunds?")
+    assert not any(isinstance(e, Withdrawn) for e in events)
+    done = events[-1]
+    assert isinstance(done, Done)
+    assert _streamed_text(events) == done.answer.text == reply
+    assert done.answer.outcome == "answered"
 
 
 def test_answer_without_citations_is_flagged(sample_chunks: list[Chunk]) -> None:

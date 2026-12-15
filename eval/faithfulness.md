@@ -22,8 +22,13 @@ passages it cites. This file records that check, done by hand on a sample of ans
 ## Results: default settings
 
 Run: `qwen3:4b-instruct`, top 8 passages, dense search, 15 December 2026
-([results file](results/answers-qwen3-4b-instruct-k8-dense.jsonl)). Eleven of the twelve
-sampled questions got a written answer, with 15 sentences between them.
+([results file](results/0.7.0/answers-qwen3-4b-instruct-k8-dense.jsonl)), version 0.7.0. Eleven
+of the twelve sampled questions got a written answer, with 15 sentences between them.
+
+These verdicts are for the answers of version 0.7.0. The check was not repeated for version
+1.0.0, whose extraction fixes changed some passages: in its run, the answers to q05, q10, q15,
+q25, q40 and q45 are word for word the same, and those to q20, q30, q35, q50, q55 and q60
+changed.
 
 | Verdict | Sentences |
 |---|---|

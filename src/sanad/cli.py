@@ -11,7 +11,7 @@ from pathlib import Path
 import typer
 
 from sanad import __version__
-from sanad.answer import Answer, Answerer, AnswerText, Done, Event, Thinking
+from sanad.answer import Answer, Answerer, AnswerText, Done, Event, Thinking, Withdrawn
 from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
@@ -315,6 +315,9 @@ def _print_answer(events: Iterator[Event], show_thinking: bool) -> Answer:
                 typer.echo("\n", err=True)
                 show_thinking = False
             typer.echo(event.text, nl=False)
+        elif isinstance(event, Withdrawn):
+            typer.echo()
+            typer.echo("[withdrawn: the model ended by saying the sources do not answer]", err=True)
         elif isinstance(event, Done):
             typer.echo()
             return event.answer

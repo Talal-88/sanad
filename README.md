@@ -9,9 +9,85 @@ Ask a question in Arabic or English. Sanad finds the relevant passages in the of
 Vision 2040 document, published in Arabic and in English, and answers in your language. Every
 claim cites the document, section and page it came from.
 
+![An Arabic question about the public debt target, answered in Arabic in the web app. The answer cites passage 1, the English table row, and passage 4, the Arabic page; passage 1 is open.](docs/images/web-arabic-question.png)
+
+*An Arabic question from the evaluation set, answered in Arabic in 74 s on a laptop CPU. It
+cites the row of the English table [1] and the same page of the Arabic edition [4]; the
+English passage is open.*
+
 > Status: search, cited answers and the web app work end to end on a laptop without a GPU.
 > Retrieval and answers are measured on a written set of 70 questions; see
 > [Evaluation](#evaluation) for the results and their limits.
+
+## Quick start
+
+On Windows with PowerShell. You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/),
+[Ollama](https://ollama.com) and, for the web app, Node.js 24. The two models take about 5 GB
+of disk: 2.3 GB for BGE-M3, which `sanad index` downloads on first use, and 2.5 GB for
+`qwen3:4b-instruct`. Everything runs on the CPU.
+
+```powershell
+git clone https://github.com/Talal-88/sanad.git
+```
+
+```powershell
+cd sanad
+```
+
+The `embed` extra installs the libraries that run BGE-M3 (PyTorch and Transformers):
+
+```powershell
+uv sync --extra embed
+```
+
+```powershell
+ollama pull qwen3:4b-instruct
+```
+
+Download the two PDFs from their publisher, extract and chunk them, and build the search
+index:
+
+```powershell
+uv run sanad download
+```
+
+```powershell
+uv run sanad ingest
+```
+
+```powershell
+uv run sanad index
+```
+
+Check that everything is in place, then ask:
+
+```powershell
+uv run sanad doctor
+```
+
+`doctor` also checks Tesseract, which only scanned pages need. Every page Sanad keeps from these
+two documents has a text layer, so a Tesseract warning does not matter here.
+
+```powershell
+uv run sanad ask "What is the 2040 target for the non-oil sector's share of GDP?"
+```
+
+On the development machine (a laptop CPU, no GPU) an answer takes about a minute and a half,
+most of it the model reading the passages. For the web app:
+
+```powershell
+npm ci --prefix web
+```
+
+```powershell
+npm run --prefix web build
+```
+
+```powershell
+uv run sanad serve
+```
+
+Then open <http://127.0.0.1:8000>.
 
 ## The problem
 
@@ -27,6 +103,31 @@ An English question has to find the right passage in the Arabic document, and th
 Keyword search can't do this, because the words share no letters. Sanad uses a multilingual
 embedding model (BGE-M3) that places Arabic and English text in the same meaning space, and a
 small language model, run locally, writes an answer that cites the passages it used.
+
+```mermaid
+flowchart LR
+  subgraph ingest["Ingestion, once"]
+    pdf["Vision 2040 PDFs<br/>Arabic and English"] --> extract["Extraction<br/>tables, Arabic repair,<br/>hidden text, OCR"]
+    extract --> chunks["Chunks<br/>heading path, pages"]
+    chunks --> embed["BGE-M3<br/>dense and sparse vectors"]
+    embed --> qdrant[("Qdrant<br/>embedded")]
+    chunks --> bm25[("BM25")]
+  end
+  subgraph answer["Answering, per question"]
+    question["Question<br/>Arabic or English"] --> search["Search<br/>dense by default,<br/>RRF to fuse methods"]
+    qdrant --> search
+    bm25 -.-> search
+    search --> prompt["Top 8 passages,<br/>numbered"]
+    prompt --> llm["qwen3:4b-instruct<br/>through Ollama"]
+    llm --> check["Citation check"]
+  end
+  check --> cli["CLI<br/>sanad ask"]
+  check --> api["FastAPI<br/>server-sent events"] --> web["React web app"]
+```
+
+Every step runs on your machine. The dotted line is a search method that is off by default:
+keyword search (sparse vectors or BM25) can be fused in with `SANAD_SEARCH_METHODS`, and the
+[evaluation](#comparing-two-settings) shows what that trades.
 
 ## Development
 
@@ -127,6 +228,12 @@ every page under `data/processed/pages/`.
    line keeps its position on the page. Text drawn twice in the same place (a shadow effect)
    is read once, and a line is split where four font sizes of empty space separate its
    characters, which happens when a PDF stores two table cells on the same baseline.
+   Text that the page paints over is left out (`sanad.hidden`): a span counts as hidden when
+   an opaque shape with straight edges, drawn after it, covers it, and so does every clip in
+   force. This removes an Arabic paragraph under the panel of English page 16, an old heading
+   under a white box on Arabic page 8 (it gave the author an earlier title), old footers on
+   13 Arabic pages, and an older copy of the table drawn under Arabic page 21. A shape with
+   curves, or in a group that fades or blends it, is taken to hide nothing.
 2. **Tables.** The 24 indicator tables (Arabic and English pages 21 to 43) store their text
    column by column: every indicator name, then every baseline value, then every target.
    `sanad.tables` finds them from the boxes drawn behind their column headers and indicator
@@ -140,7 +247,9 @@ every page under `data/processed/pages/`.
 3. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
    out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words are
    drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions; it repairs
-   this damage in the Arabic Vision 2040 document.
+   this damage in the Arabic Vision 2040 document, including a lam-alef glyph after a plain
+   lam ("اللامركزية"), the single glyph for "الله", and number pairs that the tables set right
+   to left ("4/140", which reads "140/4" on the page).
 4. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
    English) when it is installed, and are reported as skipped when it is not.
 5. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
@@ -197,14 +306,8 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
-- Some Arabic letters come out wrong. Some lam-alef ligatures have their letters swapped
-  ("الالمركزية" for "اللامركزية"), and "الله" comes out as "هلال" five times.
-- Arabic table rows do not all give a rank in the same order: most put the rank first
-  ("78 /190"), some the total ("140/4" for 4th of 140). The model misread one of them in the
-  [evaluation](#answers).
-- English page 16 holds a paragraph of Arabic text in white, under the English paragraph, so
-  it does not show on the page. Extraction keeps it, so one chunk of the English edition is
-  Arabic text.
+- Hidden text is found only under shapes with straight edges. The old page number "12" on
+  Arabic page 21 sits under a curved shape and is still read.
 
 #### Measured
 
@@ -259,8 +362,9 @@ differently; version 0.6 does. `sanad index` records a fingerprint of the chunks
 `sanad search`, `sanad ask`, `sanad serve` and `sanad doctor` warn when it no longer matches
 the ingested chunks, or when an index built by an older version has none.
 
-On the development machine (8 CPU threads, no GPU), indexing the 117 chunks took 141 to 165 s
-in two runs, and a search takes about 0.2 s once the model is loaded. Loading the model from the local cache
+On the development machine (8 CPU threads, no GPU), indexing the 116 chunks of version 1.0 took
+106 and 109 s in two runs (the 117 chunks of version 0.6 took 141 to 165 s), and a search takes
+about 0.2 s once the model is loaded. Loading the model from the local cache
 took 30 s.
 
 ### How retrieval works
@@ -342,8 +446,10 @@ citations such as `[2]`. The cited sources follow, each with its document, pages
 4. **Citation check.** Citation markers are rewritten in one form (`[1][3]`, also from Arabic
    digits or `[1-3]`), and numbers that point to no source are removed, while the answer
    streams. Each answer is marked *answered* (cites at least one source), *uncited* (cites
-   none; the CLI warns) or *not found* (the model replied `NOT_FOUND`, or nothing was
-   retrieved), which prints a plain message in the question's language instead.
+   none; the CLI warns) or *not found* (the model's reply starts or ends with `NOT_FOUND`, or
+   nothing was retrieved), which prints a plain message in the question's language instead.
+   The marker itself is never shown. A reply that ends with it has already streamed its first
+   part, so the CLI marks that part withdrawn and the web app clears it.
 
 Tests and CI use a scripted fake model, so they never need Ollama.
 
@@ -449,6 +555,11 @@ Open <http://127.0.0.1:8000> and ask in Arabic or English. The answer appears as
 writes it, right to left for an Arabic question. Each citation is a button that opens the
 passage it cites, with a link that opens the PDF at that page. `--port` changes the port.
 
+![An English question about technology in healthcare, answered in English. The answer cites passage 1 from the English edition and passage 3 from the Arabic edition; the Arabic passage is open and reads right to left.](docs/images/web-english-question.png)
+
+*An English question answered from both editions, with the cited Arabic passage open. The
+short lines at the end of the passage are the labels of an infographic on that page.*
+
 To work on the page, keep `sanad serve` running and start Vite's dev server beside it. It
 reloads the page on every change and passes `/api` requests on to `sanad serve`:
 
@@ -465,8 +576,10 @@ Then open <http://localhost:5173>.
   sent while another is being answered gets a "busy" reply.
 - `POST /api/ask` streams server-sent events: `sources` as soon as retrieval is done, then
   `thinking` and `text` pieces as the model writes them, then `done` with the cited sources
-  and timings, or an `error`. The browser's `EventSource` can only send GET requests, so the
-  page reads the stream from `fetch` and parses the events itself.
+  and timings, or an `error`. `withdrawn` clears the text sent so far, when the model ends
+  its reply by saying the sources do not answer; the not-found message follows. The
+  browser's `EventSource` can only send GET requests, so the page reads the stream from
+  `fetch` and parses the events itself.
 - Stop closes the request. Ollama sends nothing while it reads the prompt, which can take
   more than a minute, so the server does not wait for the model's next words: it shuts down
   its connection to Ollama, which makes Ollama stop, and frees the slot at once.
@@ -560,39 +673,55 @@ from either document, from the document in the question's language, and from the
 the other language. It prints a table for each, and writes every question's ranks to
 [eval/results/retrieval.json](eval/results/retrieval.json).
 
-Results on the 60 answerable questions, run on 15 December 2026 over the index of the 117
-chunks of version 0.6.0. Searching all 70 questions took 17 to 20 s once the model was loaded.
+Results on the 60 answerable questions, run on 15 December 2026 over the index of the 116
+chunks of version 1.0.0. The results file records version 0.7.0, because the version number
+changes only in the release commit, after the run. Searching all 70 questions took 12 s once
+the model was loaded.
 
 | Methods | Either document: hit@1 | hit@5 | hit@8 | MRR@10 | Other-language document: hit@5 | hit@8 |
 |---|---|---|---|---|---|---|
-| Dense | 70% | 90% | 95% | 0.80 | 73% | 77% |
-| Sparse | 62% | 75% | 83% | 0.68 | 5% | 5% |
-| BM25 | 75% | 98% | 98% | 0.85 | 0% | 3% |
-| Dense + BM25 | 72% | 98% | 98% | 0.82 | 3% | 5% |
-| Dense + sparse + BM25 | 70% | 93% | 97% | 0.79 | 3% | 5% |
+| Dense | 68% | 90% | 95% | 0.79 | 72% | 75% |
+| Sparse | 60% | 75% | 87% | 0.67 | 2% | 2% |
+| BM25 | 75% | 98% | 98% | 0.85 | 0% | 0% |
+| Dense + BM25 | 72% | 98% | 98% | 0.82 | 0% | 2% |
+| Dense + sparse + BM25 | 72% | 95% | 97% | 0.80 | 0% | 2% |
 
 hit@k is the share of questions with a passage from an answering page in the top k; the model
 sees the top 8 by default. MRR@10 is the mean of 1/rank of the first such passage, counting 0
 below rank 10. The other two combinations are in the command's output and the results file.
 
 - **Only dense search finds the other edition.** Dense search put the answering page of the
-  other-language edition in the top 8 for 77% of the questions. Every combination with a
-  keyword method did so for at most 18% (dense + sparse), because keyword methods only find
+  other-language edition in the top 8 for 75% of the questions. Every combination with a
+  keyword method did so for at most 15% (dense + sparse), because keyword methods only find
   passages in the question's language and outvote dense search in the fusion.
 - **Keyword search finds the same-language page more often.** BM25 alone put an answering page
-  first for 75% of the questions and in the top 5 for 98%; dense search for 70% and 90%. The
+  first for 75% of the questions and in the top 5 for 98%; dense search for 68% and 90%. The
   question set favours keyword search, because its questions reuse the documents' words (see
   above), so the gap may be smaller on real users' questions.
 - **Arabic passages are harder to find.** With dense search, an answering page from the Arabic
   edition was in the top 8 for 83% of the Arabic questions and 60% of the English ones; from
-  the English edition, for 90% of the English questions and 93% of the Arabic ones. The
-  Arabic text has extraction errors (see [Known limitations](#known-limitations)) that may
-  contribute; this has not been measured.
+  the English edition, for 90% of both. Version 0.7.0 measured the same, except 93% for the
+  English edition and the Arabic questions, so the extraction errors fixed in version 1.0 do
+  not explain the gap. What does has not been measured.
 - **No score tells the questions the documents cannot answer.** The best dense score of the
   10 such questions ranged from 0.353 to 0.637 (median 0.585), against 0.452 to 0.749 (median
-  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 5
-  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 27 answerable ones.
+  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 4
+  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 28 answerable ones.
   Sanad leaves that decision to the model.
+
+**Before and after the extraction fixes.** Version 1.0 fixed the three extraction faults the
+first evaluation found: swapped letters in Arabic ligatures, number pairs reversed in Arabic
+tables, and text the page paints over (see [How ingestion works](#how-ingestion-works)). This
+changed 21 of the 54 Arabic chunks and merged two English chunks into one, so the index went
+from 117 chunks to 116. Retrieval barely moved. With dense search, hit@8 stayed at 95%, and
+hit@1 went from 70% to 68%, which is one question. Ranks changed for 18 of the 60 questions,
+almost all by one to three places. The question that lost its first place shows a fault in the
+old result, not in the new search: for the four pillars of the vision (q48, Arabic), the
+passage dense search ranked first in version 0.7.0 came from English page 16 and counted as a
+hit in the English edition, but its text was the Arabic paragraph hidden on that page. Now
+the first answering passage is third, from the Arabic edition, and the text English page 16
+shows is not in the top 30. The version 0.7.0 results are kept in
+[eval/results/0.7.0/](eval/results/0.7.0/).
 
 ### Answers
 
@@ -622,50 +751,64 @@ still add a sentence its passages do not support, and a text question has no fig
 So a sample of answers is also checked by hand, sentence by sentence, in
 [eval/faithfulness.md](eval/faithfulness.md).
 
-Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search), run on
-15 December 2026 on the development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB
-RAM, no GPU, Ollama 0.40.21. All 70 questions took 2.5 hours.
+Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search) on the
+development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB RAM, no GPU, Ollama
+0.40.21. Both versions were run on 15 December 2026: version 0.7.0 before the extraction
+fixes, in 2.5 hours for all 70 questions, and version 1.0.0 after them, in 3 hours 16 minutes.
 
-| Check | Result |
-|---|---|
-| Answerable questions answered with a citation | 58 of 60 (97%) |
-| ... that cite a passage from an answering page | 56 of 60 (93%) |
-| ... that were shown a passage from an answering page | 57 of 60 (95%) |
-| Figure questions whose answer states the expected figures | 28 of 30 (93%) |
-| Answerable questions the model said the documents do not answer | 1 of 60 |
-| Questions the documents do not answer that got the not-found reply | 10 of 10 |
-| Written answers in the language of the question | 59 of 59 |
-| Time per answer | median 90 s, 47 to 584 s |
-| Prompt length | median 3,558 tokens, 2,104 to 5,011 |
+| Check | Version 0.7.0 | Version 1.0.0 |
+|---|---|---|
+| Answerable questions answered with a citation | 58 of 60 (97%) | 58 of 60 (97%) |
+| ... that cite a passage from an answering page | 56 of 60 (93%) | 56 of 60 (93%) |
+| ... that were shown a passage from an answering page | 57 of 60 (95%) | 57 of 60 (95%) |
+| Figure questions whose answer states the expected figures | 28 of 30 (93%) | 29 of 30 (97%) |
+| Answerable questions the model said the documents do not answer | 1 of 60 | 2 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 | 9 of 10 |
+| Written answers in the language of the question | 59 of 59 | 59 of 59 |
+| Time per answer | median 90 s, 47 to 584 s | median 126 s, 41 to 824 s (68 answers, see below) |
+| Prompt length | median 3,558 tokens, 2,104 to 5,011 | median 3,556 tokens, 2,104 to 5,008 |
 
-What went wrong:
+The model runs with a fixed seed, so the same prompt gets the same reply. But the fixes changed
+the text of 21 Arabic chunks, and so the passages shown or their wording for many questions:
+43 of the 70 answers came out word for word the same. The two columns compare the two
+versions, not the effect of each fix alone.
 
-- **Retrieval missed three questions.** For the inflation target (q05), the national
+What went wrong in version 1.0.0, and what changed since 0.7.0:
+
+- **Retrieval missed the same three questions.** For the inflation target (q05), the national
   priorities (q36) and the government's future role in public services (q59), no passage from
-  an answering page was among the eight shown (dense ranks 13, 22 and 10). The model said the
+  an answering page was among the eight shown (dense ranks 12, 20 and 10). The model said the
   documents do not answer q05, and answered q36 and q59 from other pages.
-- **One wrong figure.** Asked for Oman's 2018 rank on the security pillar of the Global
-  Competitiveness Index (4th of 140), the model answered "140 out of 140", citing the Arabic
-  table row. That row gives the rank as "140/4", while most Arabic rows put the rank first
-  ("78 /190").
-- **One reply mixed a sentence with `NOT_FOUND`.** For the four pillars of the vision (q48,
-  Arabic), the model wrote that the sources do not name them and then `NOT_FOUND` on its own
-  line. Sanad treats only a bare `NOT_FOUND` as not found, so this counted as an answer
-  without a citation. Passages from the answering pages had been shown.
-- **Time.** Answers to q23 to q35 took 181 to 584 s, against a median of 81 s (47 to 222 s)
-  for the other 57, although their prompts were no longer. The cause was not measured; the
-  machine was not idle during the run. A not-found reply still took 49 to 95 s, because the
-  model reads the whole prompt first.
+- **The wrong figure is fixed.** Asked for Oman's 2018 rank on the security pillar of the
+  Global Competitiveness Index (q13), the model now answers "4th out of 140", citing the Arabic
+  table row. In version 0.7.0 that row read "140/4", and the model answered "140 out of 140".
+- **One question the documents do not answer got an answer.** Asked how much the government
+  will spend on implementing the vision (u03), the model gave the 2040 target for public
+  expenditure as a share of GDP (25%), citing the English indicator table. The figure is in the
+  documents, but it is not the cost of the vision. In version 0.7.0, shown 6 of the same
+  passages, the model replied that the documents do not answer.
+- **The four pillars (q48) are still not answered.** The model said the documents do not
+  answer, although a passage from the answering Arabic page was shown. In version 0.7.0 it
+  wrote a sentence saying so and then `NOT_FOUND`, which counted as an answer without a
+  citation; a reply that ends with the marker now counts as not found.
+- **Time.** Answers took a median of 126 s, against 90 s in version 0.7.0, although the prompts
+  were as long and the replies as short (a median of 35.5 generated tokens, against 35). So
+  the model had the same work to do; why it was slower was not measured, and times varied
+  widely within both runs. The slowest answer took 824 s (q46). Two answers are left out of
+  the time figures: q01 and q02 took 7 and 10 s, because Ollama still held their prompts from
+  screenshots taken just before the run. A not-found reply took 41 to 101 s.
 
-The hand check of twelve answers found 12 of 15 sentences supported by the passages they cite,
-1 supported by another passage the model was shown, and 2 that state something the passages
-do not: a target's "or top 10 countries" turned into "counts as top 10", and a definition of
-three-dimensional cities that adds ideas from nearby sentences. The details are in
-[eval/faithfulness.md](eval/faithfulness.md).
+The hand check of twelve answers from version 0.7.0 found 12 of 15 sentences supported by the
+passages they cite, 1 supported by another passage the model was shown, and 2 that state
+something the passages do not: a target's "or top 10 countries" turned into "counts as top
+10", and a definition of three-dimensional cities that adds ideas from nearby sentences. The
+details are in [eval/faithfulness.md](eval/faithfulness.md). It was not repeated for version
+1.0.0, where 6 of those 12 answers are word for word the same and 6 changed.
 
 #### Comparing two settings
 
-Retrieval suggested one alternative to the default: dense + BM25 put an answering page in the
+This comparison was run on version 0.7.0 and not repeated for 1.0.0. Retrieval suggested one
+alternative to the default: dense + BM25 put an answering page in the
 top 5 for 98% of the questions, against 95% in the top 8 for dense alone, so the model could
 read shorter prompts. Both settings were run through the model on all 70 questions on the same
 day and machine:

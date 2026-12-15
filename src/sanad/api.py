@@ -31,7 +31,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from sanad import __version__
-from sanad.answer import Answer, Answerer, AnswerText, Done, Event, Searcher, Source, SourcesFound
+from sanad.answer import (
+    Answer,
+    Answerer,
+    AnswerText,
+    Done,
+    Event,
+    Searcher,
+    Source,
+    SourcesFound,
+    Withdrawn,
+)
 from sanad.config import Settings, get_settings
 from sanad.embed import make_embedder
 from sanad.fusion import FusedHit
@@ -178,6 +188,8 @@ def _event_sse(event: Event) -> str:
         return sse("sources", {"sources": [source_json(s) for s in event.sources]})
     if isinstance(event, AnswerText):
         return sse("text", {"text": event.text})
+    if isinstance(event, Withdrawn):
+        return sse("withdrawn", {})
     if isinstance(event, Done):
         return sse("done", answer_json(event.answer))
     return sse("thinking", {"text": event.text})
@@ -209,6 +221,8 @@ async def event_stream(
     answerer: Answerer, question: str, slot: threading.Lock, llm: object = None
 ) -> AsyncIterator[str]:
     """Stream one answer as events: ``sources``, ``thinking``, ``text``, then ``done``.
+
+    ``withdrawn`` means the text sent so far is to be cleared; the not-found message follows.
 
     Any failure ends the stream with an ``error`` event instead. The pipeline blocks (it waits
     on the embedding model and on Ollama), so each step runs in a worker thread.

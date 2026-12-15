@@ -138,6 +138,23 @@ def test_ask_streams_sources_text_and_done(make_client: MakeClient) -> None:
     assert done["outcome"] == "answered"
     assert done["language"] == "en"
     assert done["cited"] == [1]
+
+
+def test_ask_withdraws_text_when_the_reply_ends_not_found(make_client: MakeClient) -> None:
+    llm = FakeLLM("The handbook does not say who won.\nNOT_FOUND")
+    with make_client(llm) as client:
+        response = client.post("/api/ask", json={"question": "Who won in 1990?"})
+
+    events = parse_sse(response.text)
+    names = [name for name, _ in events]
+    withdrawn = names.index("withdrawn")
+    assert events[withdrawn][1] == {}
+    assert "text" in names[:withdrawn]
+    after = "".join(data["text"] for name, data in events[withdrawn:] if name == "text")
+    done = events[-1][1]
+    assert after == done["text"]
+    assert done["outcome"] == "not_found"
+    assert done["cited"] == []
     assert done["model"] == "fake"
     assert done["stats"]["truncated"] is False
 
