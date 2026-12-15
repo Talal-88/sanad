@@ -5,7 +5,8 @@ through Tesseract OCR when it is installed; otherwise they are kept empty and fl
 gap is visible instead of silent.
 
 Each line keeps its position on the page. Text drawn twice in the same place is read once,
-and tables drawn as boxes are rebuilt row by row (see :mod:`sanad.tables`).
+text that the page paints over is left out (see :mod:`sanad.hidden`), and tables drawn as
+boxes are rebuilt row by row (see :mod:`sanad.tables`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 
 import pymupdf
 
+from sanad.hidden import HiddenText, hidden_text
 from sanad.layout import Line, Rect
 from sanad.pdf_arabic import Glyph, line_text
 from sanad.tables import rebuild_tables
@@ -68,8 +70,13 @@ class _Char:
     bold: bool
 
 
-def _lines_from_dict(page_dict: dict[str, Any]) -> list[Line]:
-    """Build lines from a PyMuPDF ``rawdict``, which keeps each character's position."""
+def _lines_from_dict(page_dict: dict[str, Any], hidden: HiddenText | None = None) -> list[Line]:
+    """Build lines from a PyMuPDF ``rawdict``, which keeps each character's position.
+
+    Characters in ``hidden`` are left out. PyMuPDF lists characters in drawing order, as
+    :meth:`HiddenText.visible` needs.
+    """
+    hidden = hidden or HiddenText()
     lines: list[Line] = []
     for block in page_dict.get("blocks", []):
         if block.get("type") != 0:  # 0 = text block; images have no text
@@ -84,7 +91,7 @@ def _lines_from_dict(page_dict: dict[str, Any]) -> list[Line]:
                     bool(int(span.get("flags", 0)) & _BOLD_FLAG),
                 )
                 for span in raw_line.get("spans", [])
-                for c in span.get("chars", [])
+                for c in hidden.visible(span.get("chars", []))
             ]
             _, y0, _, y1 = (float(v) for v in raw_line["bbox"])
             for run in _split_at_gaps(chars):
@@ -152,7 +159,7 @@ def extract_page(
 ) -> Page:
     number = page.number + 1
     width, height = float(page.rect.width), float(page.rect.height)
-    lines = _lines_from_dict(page.get_text("rawdict", flags=_TEXT_FLAGS))
+    lines = _lines_from_dict(page.get_text("rawdict", flags=_TEXT_FLAGS), hidden_text(page))
     if not _looks_scanned(page, lines):
         lines = rebuild_tables(lines, _filled_boxes(page))
         return Page(number=number, lines=lines, width=width, height=height)

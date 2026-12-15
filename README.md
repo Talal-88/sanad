@@ -127,6 +127,12 @@ every page under `data/processed/pages/`.
    line keeps its position on the page. Text drawn twice in the same place (a shadow effect)
    is read once, and a line is split where four font sizes of empty space separate its
    characters, which happens when a PDF stores two table cells on the same baseline.
+   Text that the page paints over is left out (`sanad.hidden`): a span counts as hidden when
+   an opaque shape with straight edges, drawn after it, covers it, and so does every clip in
+   force. This removes an Arabic paragraph under the panel of English page 16, an old heading
+   under a white box on Arabic page 8 (it gave the author an earlier title), old footers on
+   13 Arabic pages, and an older copy of the table drawn under Arabic page 21. A shape with
+   curves, or in a group that fades or blends it, is taken to hide nothing.
 2. **Tables.** The 24 indicator tables (Arabic and English pages 21 to 43) store their text
    column by column: every indicator name, then every baseline value, then every target.
    `sanad.tables` finds them from the boxes drawn behind their column headers and indicator
@@ -140,7 +146,9 @@ every page under `data/processed/pages/`.
 3. **Arabic repair.** Some Arabic PDFs use fonts with broken character maps: ligatures come
    out in the wrong order ("املادة" for "المادة"), hamza glyphs come out as `�`, and words are
    drawn out of order. `sanad.pdf_arabic` rebuilds the text from glyph positions; it repairs
-   this damage in the Arabic Vision 2040 document.
+   this damage in the Arabic Vision 2040 document, including a lam-alef glyph after a plain
+   lam ("اللامركزية"), the single glyph for "الله", and number pairs that the tables set right
+   to left ("4/140", which reads "140/4" on the page).
 4. **OCR fallback.** Pages that are only a scanned image go through Tesseract (Arabic and
    English) when it is installed, and are reported as skipped when it is not.
 5. **Normalisation.** Presentation forms, tatweel and invisible marks are cleaned for display;
@@ -197,9 +205,8 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
-- English page 16 holds a paragraph of Arabic text in white, under the English paragraph, so
-  it does not show on the page. Extraction keeps it, so one chunk of the English edition is
-  Arabic text.
+- Hidden text is found only under shapes with straight edges. The old page number "12" on
+  Arabic page 21 sits under a curved shape and is still read.
 
 #### Measured
 
