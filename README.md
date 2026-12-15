@@ -185,7 +185,8 @@ winget install --id UB-Mannheim.TesseractOCR
   labels and numbers.
 - A few Arabic table cells are stored oddly in the PDF itself. On Arabic page 31 the 2030
   deficit target holds the digits 1 and 7 at the same position, and comes out as "%7-1 عجز"
-  where the English page has "-7% Deficit".
+  where the English page has "-7% Deficit". The 2040 target next to it comes out as
+  "%.5 -1 عجز" for "-1.5% Deficit".
 - The cover pages and the partners' logo pages (pages 7 and 48 in Arabic, 6 and 49 in English)
   are scanned artwork that OCR turns into noise, so they are listed as `skip_pages` in
   `sources.yaml` and left out. This also drops the short acknowledgements paragraph on English
@@ -488,6 +489,50 @@ to finish the part of the prompt it is reading before it notices.
 - After a stop, Ollama can take some seconds to let go (see above), so a question asked
   straight away may start a little late.
 - Opening the PDF at the cited page relies on the browser's PDF viewer supporting `#page=`.
+
+## Evaluation
+
+Retrieval and answers are measured on a written question set,
+[eval/questions.yaml](eval/questions.yaml).
+
+### The question set
+
+- **70 questions.** The documents answer 60 of them, 30 asked in Arabic and 30 in English,
+  and do not answer the other 10.
+- **30 ask for a figure** from the performance-indicator tables, such as a 2040 target or a
+  baseline value. The other 30 are answered by the text: the Royal Directives, how the vision
+  was prepared, the strategic directions of the priorities, the closing chapter.
+- **Answering pages in both documents.** The two documents are the Arabic and English editions
+  of one text, so each answer is in both, and a question asked in English can be answered from
+  the English page or from the Arabic one. A passage counts as relevant when it comes from an
+  answering page.
+- **Expected figures.** A figure question lists the numbers a correct answer states, and an
+  answer passes when it writes each of them, in either script (`91.6` or `٩١٫٦`). A list of
+  alternatives covers a target stated in two ways: the table gives 91.6% for the non-oil share
+  of GDP, and the infographic on page 10 says "more than 90%".
+- **Questions the documents do not answer.** Two are off topic (the 2022 World Cup, the capital
+  of Japan). Eight ask about something close to what the documents cover that they do not
+  state: a target for the unemployment rate, the number of tourists, the population in 2040,
+  the cost of the vision, who heads its follow-up unit, VAT, a national railway, and the
+  number of public universities.
+
+Check the set against the ingested text:
+
+```powershell
+uv run sanad eval questions
+```
+
+It reports any answering page that no chunk covers, and any expected figure missing from the
+extracted text of its pages. On the current documents it reports one: the 2040 target for the
+current account deficit (-1.5%) is extracted as "%.5 -1" on Arabic page 31, so only the
+English page states it.
+
+**How the questions were written, and the bias that brings.** The developer wrote them after
+reading the extracted text of both documents, set each question's pages and figures by hand,
+and checked every figure against the page text with the command above. Questions written this
+way tend to reuse the documents' words, which favours keyword search over a real user's
+phrasing, and they ask only what the documents state clearly. They also come from one person.
+The results describe Sanad on this set, not on real users' questions.
 
 ## Configuration
 

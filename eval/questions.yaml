@@ -1,0 +1,331 @@
+# Evaluation questions for Sanad over the two Oman Vision 2040 documents.
+#
+# The questions were written by the developer after reading the extracted text of both
+# documents, so their wording can be closer to the documents than a real user's would be.
+# The two documents are the Arabic and English editions of the same text, so every answerable
+# question has answering pages in both, and each question is asked in one language only.
+#
+# Fields:
+#   id        unique, stable identifier
+#   language  ar or en: the language the question is asked in
+#   question  the question as a user would type it
+#   pages     for each document, the pages that answer the question; leave out for a question
+#             the documents do not answer
+#   figures   optional; numbers a correct answer must state. An item that is a list holds
+#             alternatives, any one of which is enough (a table and an infographic can state
+#             the same target differently).
+#
+# Page 10 of each document is an infographic with the ten main targets; questions about those
+# targets list it as well as the indicator table.
+
+questions:
+  # Figures from the performance-indicator tables, asked in English.
+  - id: q01
+    language: en
+    question: What is the 2040 target for the non-oil sector's share of GDP?
+    pages: {vision-2040-en: [31, 10], vision-2040-ar: [31, 10]}
+    figures: [["91.6", "90"]]
+  - id: q02
+    language: en
+    question: What was Oman's baseline score in the Global Innovation Index, and what is the target for 2040?
+    pages: {vision-2040-en: [21, 10], vision-2040-ar: [21, 10]}
+    figures: ["32.8", "51.98"]
+  - id: q03
+    language: en
+    question: What share of the jobs created in the private sector should go to Omanis by 2030?
+    pages: {vision-2040-en: [33], vision-2040-ar: [33]}
+    figures: ["35"]
+  - id: q04
+    language: en
+    question: What is the 2040 target for renewable energy as a share of total energy consumption?
+    pages: {vision-2040-en: [39], vision-2040-ar: [39]}
+    figures: ["35", "39"]
+  - id: q05
+    language: en
+    question: What inflation rate does Oman Vision 2040 aim for?
+    pages: {vision-2040-en: [29], vision-2040-ar: [29]}
+    figures: ["2", "3"]
+  - id: q06
+    language: en
+    question: How large was the budget deficit as a percentage of GDP in 2017?
+    pages: {vision-2040-en: [29], vision-2040-ar: [29]}
+    figures: ["11.7"]
+  - id: q07
+    language: en
+    question: What value should Oman reach in the Human Development Index by 2040?
+    pages: {vision-2040-en: [27], vision-2040-ar: [27]}
+    figures: ["0.908"]
+  - id: q08
+    language: en
+    question: By how much should real GDP per capita grow by 2040?
+    pages: {vision-2040-en: [27, 10], vision-2040-ar: [27, 10]}
+    figures: ["90"]
+  - id: q09
+    language: en
+    question: What is the 2040 target for total public expenditure as a share of GDP?
+    pages: {vision-2040-en: [31], vision-2040-ar: [31]}
+    figures: ["25"]
+  - id: q10
+    language: en
+    question: What score does Oman aim for in the Ease of Doing Business Index in 2040?
+    pages: {vision-2040-en: [35], vision-2040-ar: [35]}
+    figures: ["81.55"]
+  - id: q11
+    language: en
+    question: What is the 2040 target range for the Oman Water Index?
+    pages: {vision-2040-en: [39], vision-2040-ar: [39]}
+    figures: ["650", "700"]
+  - id: q12
+    language: en
+    question: What was the growth rate of labour productivity in 2017?
+    pages: {vision-2040-en: [33], vision-2040-ar: [33]}
+    figures: ["1.2"]
+  - id: q13
+    language: en
+    question: Where did Oman rank on the security pillar of the Global Competitiveness Index in 2018?
+    pages: {vision-2040-en: [25], vision-2040-ar: [25]}
+    figures: ["4", "140"]
+  - id: q14
+    language: en
+    question: How many Omani universities should be among the world's top 500 by 2040?
+    pages: {vision-2040-en: [21], vision-2040-ar: [21]}
+    figures: ["4"]
+  - id: q15
+    language: en
+    question: What is the 2040 target for the current account deficit as a share of GDP?
+    pages: {vision-2040-en: [31], vision-2040-ar: [31]}
+    figures: ["1.5"]
+
+  # Figures from the performance-indicator tables, asked in Arabic.
+  - id: q16
+    language: ar
+    question: ما الحد الأعلى المستهدف لنسبة الدين العام إلى الناتج المحلي الإجمالي؟
+    pages: {vision-2040-en: [31], vision-2040-ar: [31]}
+    figures: ["60"]
+  - id: q17
+    language: ar
+    question: كم سنة يُستهدف أن يبلغ متوسط العمر الصحي المتوقع عند الولادة بحلول عام 2040؟
+    pages: {vision-2040-en: [23], vision-2040-ar: [23]}
+    figures: ["70"]
+  - id: q18
+    language: ar
+    question: ما حصة العمانيين المستهدفة من إجمالي الوظائف المستحدثة في القطاع الخاص في عام 2040؟
+    pages: {vision-2040-en: [33, 10], vision-2040-ar: [33, 10]}
+    figures: ["40"]
+  - id: q19
+    language: ar
+    question: ما معدل نمو الناتج المحلي الإجمالي الحقيقي الذي تستهدفه الرؤية؟
+    pages: {vision-2040-en: [29, 10], vision-2040-ar: [29, 10]}
+    figures: ["5"]
+  - id: q20
+    language: ar
+    question: ما القيمة المستهدفة لعُمان في مؤشر مدركات الفساد في عام 2040؟
+    pages: {vision-2040-en: [41], vision-2040-ar: [41]}
+    figures: ["73"]
+  - id: q21
+    language: ar
+    question: ما المستهدف لمعامل جيني في عام 2040؟
+    pages: {vision-2040-en: [27], vision-2040-ar: [27]}
+    figures: ["0.28"]
+  - id: q22
+    language: ar
+    question: كم كانت نسبة الإيرادات غير النفطية إلى الناتج المحلي الإجمالي في عام 2017؟
+    pages: {vision-2040-en: [31], vision-2040-ar: [31]}
+    figures: ["9.5"]
+  - id: q23
+    language: ar
+    question: ما النسبة المستهدفة لصافي تدفقات الاستثمار الأجنبي المباشر إلى الناتج المحلي الإجمالي في عام 2040؟
+    pages: {vision-2040-en: [35, 10], vision-2040-ar: [35, 10]}
+    figures: ["10"]
+  - id: q24
+    language: ar
+    question: ما القيمة المستهدفة لمؤشر الأداء البيئي في عام 2040؟
+    pages: {vision-2040-en: [39, 10], vision-2040-ar: [39, 10]}
+    figures: ["74.69"]
+  - id: q25
+    language: ar
+    question: ما نسبة العمالة الماهرة من إجمالي العمالة في القطاع الخاص المستهدفة في عام 2030؟
+    pages: {vision-2040-en: [33], vision-2040-ar: [33]}
+    figures: ["81"]
+  - id: q26
+    language: ar
+    question: ما القيمة المستهدفة لمؤشر تطوير الحكومة الإلكترونية في عام 2040؟
+    pages: {vision-2040-en: [43], vision-2040-ar: [43]}
+    figures: ["0.8783"]
+  - id: q27
+    language: ar
+    question: ما القيمة المستهدفة في مؤشر ليغاتم للازدهار - ركيزة رأس المال الاجتماعي لعام 2040؟
+    pages: {vision-2040-en: [25], vision-2040-ar: [25]}
+    figures: ["63.905"]
+  - id: q28
+    language: ar
+    question: كم بلغت قيمة مؤشر تنمية التعليم للجميع في سنة الأساس؟
+    pages: {vision-2040-en: [21], vision-2040-ar: [21]}
+    figures: ["0.938"]
+  - id: q29
+    language: ar
+    question: ما المستهدف لنسبة الاستثمار الخاص من الناتج المحلي الإجمالي في عام 2040؟
+    pages: {vision-2040-en: [35], vision-2040-ar: [35]}
+    figures: ["22"]
+  - id: q30
+    language: ar
+    question: ما القيمة المستهدفة لمؤشر الكفاءة الحكومية ضمن مؤشرات الحوكمة العالمية في عام 2040؟
+    pages: {vision-2040-en: [43, 10], vision-2040-ar: [43, 10]}
+    figures: ["1.8"]
+
+  # Questions answered by the text, asked in English.
+  - id: q31
+    language: en
+    question: Who issued the Royal Directives to develop Oman Vision 2040, and what did they ask for?
+    pages: {vision-2040-en: [7], vision-2040-ar: [6]}
+  - id: q32
+    language: en
+    question: What were the stages in preparing the vision?
+    pages: {vision-2040-en: [9], vision-2040-ar: [9]}
+  - id: q33
+    language: en
+    question: What strengths does Oman build on to move from non-renewable resources to innovation and knowledge?
+    pages: {vision-2040-en: [13], vision-2040-ar: [13]}
+  - id: q34
+    language: en
+    question: Is achieving the vision only the government's responsibility?
+    pages: {vision-2040-en: [15], vision-2040-ar: [15]}
+  - id: q35
+    language: en
+    question: Which groups took part in the community dialogue on the vision?
+    pages: {vision-2040-en: [16], vision-2040-ar: [16]}
+  - id: q36
+    language: en
+    question: What are the national priorities of Oman Vision 2040?
+    pages: {vision-2040-en: [17], vision-2040-ar: [17]}
+  - id: q37
+    language: en
+    question: How does the vision plan to fund scientific research?
+    pages: {vision-2040-en: [20], vision-2040-ar: [20]}
+  - id: q38
+    language: en
+    question: What role will technology play in healthcare?
+    pages: {vision-2040-en: [22], vision-2040-ar: [22]}
+  - id: q39
+    language: en
+    question: Why does the vision give importance to sports?
+    pages: {vision-2040-en: [26], vision-2040-ar: [26]}
+  - id: q40
+    language: en
+    question: In which sectors will technology, knowledge and innovation make the economy more competitive?
+    pages: {vision-2040-en: [30], vision-2040-ar: [30]}
+  - id: q41
+    language: en
+    question: How will small and medium enterprises be supported?
+    pages: {vision-2040-en: [34], vision-2040-ar: [34]}
+  - id: q42
+    language: en
+    question: What does the vision plan for the water sector?
+    pages: {vision-2040-en: [38], vision-2040-ar: [38]}
+  - id: q43
+    language: en
+    question: What does the vision aim for in alternative dispute resolution?
+    pages: {vision-2040-en: [40], vision-2040-ar: [40]}
+  - id: q44
+    language: en
+    question: What challenges does Oman face according to the closing chapter of the vision?
+    pages: {vision-2040-en: [44], vision-2040-ar: [44]}
+  - id: q45
+    language: en
+    question: When is a strategic direction directly linked to the SDGs, and when indirectly?
+    pages: {vision-2040-en: [47], vision-2040-ar: [47]}
+
+  # Questions answered by the text, asked in Arabic.
+  - id: q46
+    language: ar
+    question: إلى ماذا تسعى السلطنة في رؤية عُمان 2040؟
+    pages: {vision-2040-en: [11], vision-2040-ar: [11]}
+  - id: q47
+    language: ar
+    question: كيف وظّفت السلطنة إيرادات النفط في العقود الماضية؟
+    pages: {vision-2040-en: [13], vision-2040-ar: [13]}
+  - id: q48
+    language: ar
+    question: ما المحاور الأربعة التي تقوم عليها رؤية عُمان 2040؟
+    pages: {vision-2040-en: [16], vision-2040-ar: [16]}
+  - id: q49
+    language: ar
+    question: من هم شركاء تحقيق الرؤية؟
+    pages: {vision-2040-en: [16], vision-2040-ar: [16]}
+  - id: q50
+    language: ar
+    question: ما الذي تقوله الرؤية عن المناهج التعليمية؟
+    pages: {vision-2040-en: [20], vision-2040-ar: [20]}
+  - id: q51
+    language: ar
+    question: ما دور الإعلام في تعزيز الهوية العمانية؟
+    pages: {vision-2040-en: [24], vision-2040-ar: [24]}
+  - id: q52
+    language: ar
+    question: ما دور القيادة الاقتصادية في رسم السياسات الاقتصادية؟
+    pages: {vision-2040-en: [28], vision-2040-ar: [28]}
+  - id: q53
+    language: ar
+    question: كل كم سنة تُحدَّد القطاعات القاطرة للتنويع الاقتصادي؟
+    pages: {vision-2040-en: [30], vision-2040-ar: [30]}
+  - id: q54
+    language: ar
+    question: ما الذي تقوله الرؤية عن استقطاب العمالة الماهرة من الخارج؟
+    pages: {vision-2040-en: [32], vision-2040-ar: [32]}
+  - id: q55
+    language: ar
+    question: ما المقصود بالمدن ثلاثية الأبعاد في رؤية عُمان 2040؟
+    pages: {vision-2040-en: [36], vision-2040-ar: [36]}
+  - id: q56
+    language: ar
+    question: ما الذي تقوله الرؤية عن الطاقة المتجددة والاقتصاد الأخضر؟
+    pages: {vision-2040-en: [38], vision-2040-ar: [38]}
+  - id: q57
+    language: ar
+    question: ما سمات النظام الرقابي الذي تسعى إليه الرؤية؟
+    pages: {vision-2040-en: [40], vision-2040-ar: [40]}
+  - id: q58
+    language: ar
+    question: ما صفات الجهاز الإداري المنشود للدولة؟
+    pages: {vision-2040-en: [42], vision-2040-ar: [42]}
+  - id: q59
+    language: ar
+    question: ما دور الحكومة في تقديم الخدمات العامة مستقبلاً؟
+    pages: {vision-2040-en: [45], vision-2040-ar: [44]}
+  - id: q60
+    language: ar
+    question: ما سمات النظام الصحي الذي تسعى إليه الرؤية؟
+    pages: {vision-2040-en: [22], vision-2040-ar: [22]}
+
+  # Questions the documents do not answer. Some are off topic; the others are close to a
+  # topic the documents cover but ask for something they do not state.
+  - id: u01
+    language: en
+    question: Who won the 2022 FIFA World Cup?
+  - id: u02
+    language: en
+    question: What is the 2040 target for the unemployment rate?
+  - id: u03
+    language: en
+    question: How much money will the government spend on implementing Vision 2040?
+  - id: u04
+    language: en
+    question: Who heads the Oman Vision 2040 Implementation Follow-up Unit?
+  - id: u05
+    language: en
+    question: What population does Oman expect to have in 2040?
+  - id: u06
+    language: ar
+    question: ما عاصمة اليابان؟
+  - id: u07
+    language: ar
+    question: كم عدد السياح الذين تستهدف السلطنة استقطابهم سنوياً بحلول عام 2040؟
+  - id: u08
+    language: ar
+    question: متى سيبدأ تشغيل قطار عُمان الوطني؟
+  - id: u09
+    language: ar
+    question: ما نسبة ضريبة القيمة المضافة في سلطنة عُمان؟
+  - id: u10
+    language: ar
+    question: كم عدد الجامعات الحكومية في سلطنة عُمان؟

@@ -14,6 +14,13 @@ from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
+from sanad.evaluation.questions import (
+    DEFAULT_QUESTIONS,
+    Question,
+    QuestionSetError,
+    check_against_chunks,
+    load_questions,
+)
 from sanad.index import IndexStateError, build_index, outdated, read_meta
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
 from sanad.llm import LLMError, check_ollama, make_llm
@@ -27,6 +34,11 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+eval_app = typer.Typer(
+    help="Measure retrieval and answers on the evaluation question set.",
+    no_args_is_help=True,
+)
+app.add_typer(eval_app, name="eval")
 
 
 def _version_callback(value: bool) -> None:
@@ -386,3 +398,45 @@ def _check_index(settings: Settings) -> None:
         typer.echo(f"[warn] index: {problem}")
     else:
         typer.echo(f"[ok  ] index: the {meta.chunks} ingested chunks, embedded with {meta.model}")
+
+
+_QUESTIONS_OPTION = typer.Option(
+    DEFAULT_QUESTIONS, "--questions", "-q", help="Question set (YAML).", dir_okay=False
+)
+
+
+def _load_question_set(path: Path) -> list[Question]:
+    try:
+        return load_questions(path)
+    except FileNotFoundError as exc:
+        typer.echo(f"[FAIL] no question set at {path}", err=True)
+        raise typer.Exit(code=1) from exc
+    except QuestionSetError as exc:
+        typer.echo(f"[FAIL] {path}: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@eval_app.command("questions")
+def eval_questions(questions: Path = _QUESTIONS_OPTION) -> None:
+    """Count the questions and check their pages and figures against the ingested text."""
+    settings = get_settings()
+    question_set = _load_question_set(questions)
+    answerable = [q for q in question_set if q.answerable]
+    by_language = ", ".join(
+        f"{sum(q.language == lang for q in answerable)} {lang}" for lang in ("ar", "en")
+    )
+    typer.echo(
+        f"{len(question_set)} questions: {len(answerable)} answerable ({by_language}), "
+        f"{len(question_set) - len(answerable)} the documents do not answer; "
+        f"{sum(bool(q.figures) for q in question_set)} expect figures"
+    )
+    try:
+        chunks = load_chunks(settings.processed_dir)
+    except FileNotFoundError:
+        typer.echo("[warn] no ingested chunks to check the pages against; run `sanad ingest`")
+        return
+    problems = check_against_chunks(question_set, chunks)
+    for problem in problems:
+        typer.echo(f"[warn] {problem}")
+    if not problems:
+        typer.echo("[ok  ] every answering page and expected figure is in the ingested text")
