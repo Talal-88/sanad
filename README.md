@@ -284,7 +284,7 @@ first, but only dense search alone also returned the matching section of the *ot
 document, at ranks 2 to 6; with all three methods fused it fell out of the top 20. An earlier
 check on a corpus that included an Arabic law showed the same effect more sharply: English
 questions found the right article first with dense search alone and at 13th to 18th place when
-fused. These are smoke tests, not a benchmark; the evaluation phase measures this properly.
+fused. These were smoke tests; the [evaluation](#retrieval) measures it on 60 questions.
 
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.
@@ -533,6 +533,54 @@ and checked every figure against the page text with the command above. Questions
 way tend to reuse the documents' words, which favours keyword search over a real user's
 phrasing, and they ask only what the documents state clearly. They also come from one person.
 The results describe Sanad on this set, not on real users' questions.
+
+### Retrieval
+
+```powershell
+uv run sanad eval retrieval
+```
+
+Each question is searched once with each method (30 candidates each), and the rankings are
+fused by RRF in all seven combinations, so the combinations are compared on the same searches.
+For each combination the command records the rank of the first passage from an answering page:
+from either document, from the document in the question's language, and from the document in
+the other language. It prints a table for each, and writes every question's ranks to
+[eval/results/retrieval.json](eval/results/retrieval.json).
+
+Results on the 60 answerable questions, run on 15 December 2026 over the index of the 117
+chunks of version 0.6.0. Searching all 70 questions took 17 to 20 s once the model was loaded.
+
+| Methods | Either document: hit@1 | hit@5 | hit@8 | MRR@10 | Other-language document: hit@5 | hit@8 |
+|---|---|---|---|---|---|---|
+| Dense | 70% | 90% | 95% | 0.80 | 73% | 77% |
+| Sparse | 62% | 75% | 83% | 0.68 | 5% | 5% |
+| BM25 | 75% | 98% | 98% | 0.85 | 0% | 3% |
+| Dense + BM25 | 72% | 98% | 98% | 0.82 | 3% | 5% |
+| Dense + sparse + BM25 | 70% | 93% | 97% | 0.79 | 3% | 5% |
+
+hit@k is the share of questions with a passage from an answering page in the top k; the model
+sees the top 8 by default. MRR@10 is the mean of 1/rank of the first such passage, counting 0
+below rank 10. The other two combinations are in the command's output and the results file.
+
+- **Only dense search finds the other edition.** Dense search put the answering page of the
+  other-language edition in the top 8 for 77% of the questions. Every combination with a
+  keyword method did so for at most 18% (dense + sparse), because keyword methods only find
+  passages in the question's language and outvote dense search in the fusion.
+- **Keyword search finds the same-language page more often.** BM25 alone put an answering page
+  first for 75% of the questions and in the top 5 for 98%; dense search for 70% and 90%. The
+  question set favours keyword search, because its questions reuse the documents' words (see
+  above), so the gap may be smaller on real users' questions.
+- **Arabic passages are harder to find.** With dense search, an answering page from the Arabic
+  edition was in the top 8 for 83% of the Arabic questions and 60% of the English ones; from
+  the English edition, for 90% of the English questions and 93% of the Arabic ones. The
+  Arabic text has extraction errors that may contribute; this has not been measured. Some
+  lam-alef ligatures come out with their letters swapped ("الالمركزية" for "اللامركزية",
+  "لالزدهار" for "للازدهار"), and "الله" comes out as "هلال" five times.
+- **No score tells the questions the documents cannot answer.** The best dense score of the
+  10 such questions ranged from 0.353 to 0.637 (median 0.585), against 0.452 to 0.749 (median
+  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 5
+  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 27 answerable ones.
+  Sanad leaves that decision to the model.
 
 ## Configuration
 

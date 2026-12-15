@@ -4,7 +4,8 @@ Dense search is the default and the only method that matches across languages. S
 BM25 match tokens, so for an English question over an Arabic document they can only return
 English passages, and in the fusion they outvote the dense ranking. In small hand-checked tests
 this pushed correct passages in the other language out of the top 20 (see the README). They
-stay available for same-language keyword queries and for the evaluation in a later phase.
+stay available for same-language keyword queries, and ``sanad eval retrieval`` measures every
+combination.
 """
 
 from __future__ import annotations
@@ -63,8 +64,13 @@ class Retriever:
         return self._methods
 
     def search(self, query: str, limit: int) -> list[FusedHit]:
+        return rrf(self.rankings(query))[:limit]
+
+    def rankings(self, query: str) -> dict[str, list[Hit]]:
+        """Each method's own ranking of the query, before fusion. The evaluation fuses them in
+        every combination without searching again."""
         if not query.strip():
-            return []
+            return {}
         (embedding,) = self._embedder.embed([query])
         n = self._candidates
         rankings: dict[str, list[Hit]] = {}
@@ -75,7 +81,7 @@ class Retriever:
                 rankings[method] = sparse_search(self._client, embedding.sparse, n)
             elif self._bm25 is not None:
                 rankings[method] = self._bm25.search(query, n)
-        return rrf(rankings)[:limit]
+        return rankings
 
     def close(self) -> None:
         self._client.close()

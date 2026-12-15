@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -21,11 +23,20 @@ from sanad.evaluation.questions import (
     check_against_chunks,
     load_questions,
 )
+from sanad.evaluation.retrieval import (
+    ALL_METHODS,
+    METHOD_SETS,
+    evaluate_retrieval,
+    format_report,
+    to_json,
+)
 from sanad.index import IndexStateError, build_index, outdated, read_meta
 from sanad.ingest import CHUNKS_FILE, IngestError, ingest, load_chunks
+from sanad.language import Language
 from sanad.llm import LLMError, check_ollama, make_llm
 from sanad.ocr import available_languages, find_tessdata
-from sanad.retrieve import Retriever
+from sanad.retrieve import CANDIDATES, Retriever
+from sanad.sources import Language as SourceLanguage
 from sanad.sources import load_sources
 
 app = typer.Typer(
@@ -440,3 +451,58 @@ def eval_questions(questions: Path = _QUESTIONS_OPTION) -> None:
         typer.echo(f"[warn] {problem}")
     if not problems:
         typer.echo("[ok  ] every answering page and expected figure is in the ingested text")
+
+
+DEFAULT_RESULTS = Path("eval/results")
+
+
+def _document_languages(settings: Settings) -> dict[str, Language]:
+    """The language each source document is written in, by document id."""
+    return {
+        s.id: "ar" if s.language == SourceLanguage.ARABIC else "en"
+        for s in load_sources(settings.sources_file)
+    }
+
+
+@eval_app.command("retrieval")
+def eval_retrieval(
+    questions: Path = _QUESTIONS_OPTION,
+    output: Path = typer.Option(  # noqa: B008
+        DEFAULT_RESULTS / "retrieval.json",
+        "--output",
+        "-o",
+        help="Where to write the ranks of every question (JSON).",
+        dir_okay=False,
+    ),
+) -> None:
+    """Rank every question with each search method and their combinations, and report how
+    high the first passage from an answering page comes."""
+    settings = get_settings()
+    question_set = _load_question_set(questions)
+    languages = _document_languages(settings)
+    unknown = sorted({d for q in question_set for d in q.pages} - set(languages))
+    if unknown:
+        typer.echo(f"[FAIL] documents not in the sources file: {', '.join(unknown)}", err=True)
+        raise typer.Exit(code=1)
+
+    with _open_retriever(settings, list(ALL_METHODS)) as retriever:
+        started = time.perf_counter()
+        results = evaluate_retrieval(retriever, question_set, languages)
+        elapsed = time.perf_counter() - started
+    for line in format_report(results, METHOD_SETS):
+        typer.echo(line)
+
+    meta = read_meta(settings.index_dir)
+    record = {
+        "sanad": __version__,
+        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "questions_file": questions.as_posix(),
+        "index": {"model": meta.model, "chunks": meta.chunks, "chunks_digest": meta.chunks_digest},
+        "candidates_per_method": CANDIDATES,
+        "seconds": round(elapsed, 1),
+        **to_json(results, METHOD_SETS),
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, ensure_ascii=False, indent=1) + "\n"
+    output.write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(f"\nsearched {len(question_set)} questions in {elapsed:.1f} s; wrote {output}")
