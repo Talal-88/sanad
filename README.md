@@ -292,7 +292,11 @@ first, but only dense search alone also returned the matching section of the *ot
 document, at ranks 2 to 6; with all three methods fused it fell out of the top 20. An earlier
 check on a corpus that included an Arabic law showed the same effect more sharply: English
 questions found the right article first with dense search alone and at 13th to 18th place when
-fused. These were smoke tests; the [evaluation](#retrieval) measures it on 60 questions.
+fused. The [evaluation](#retrieval) measured the same effect on 60 questions: dense search put
+an answering page of the other edition in the top 8 for 77% of them, dense + BM25 for 5%. Run
+through the model, dense + BM25 answered slightly better on this corpus, whose documents exist
+in both languages, which is why it is an option and not the default
+([comparison](#comparing-two-settings)).
 
 Tests and CI use a small deterministic fake embedder (`SANAD_EMBEDDING_MODEL=fake`), so they
 never download the model.
@@ -659,6 +663,49 @@ do not: a target's "or top 10 countries" turned into "counts as top 10", and a d
 three-dimensional cities that adds ideas from nearby sentences. The details are in
 [eval/faithfulness.md](eval/faithfulness.md).
 
+#### Comparing two settings
+
+Retrieval suggested one alternative to the default: dense + BM25 put an answering page in the
+top 5 for 98% of the questions, against 95% in the top 8 for dense alone, so the model could
+read shorter prompts. Both settings were run through the model on all 70 questions on the same
+day and machine:
+
+```powershell
+uv run sanad eval answers -m dense -m bm25 -k 5
+```
+
+| Check | Dense, top 8 (default) | Dense + BM25, top 5 |
+|---|---|---|
+| Answerable questions answered with a citation | 58 of 60 | 59 of 60 |
+| ... that cite a passage from an answering page | 56 of 60 | 57 of 60 |
+| ... that were shown a passage from an answering page | 57 of 60 | 59 of 60 |
+| Figure questions whose answer states the expected figures | 28 of 30 | 30 of 30 |
+| Answerable questions the model said the documents do not answer | 1 of 60 | 1 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 | 10 of 10 |
+| Answers that cite an answering page of the other-language edition | 40 of 60 | 1 of 60 |
+| Prompt length, median | 3,558 tokens | 2,488 tokens |
+| Time per answer, median | 90 s | 91 s |
+| Time for the not-found replies to the 10 unanswerable questions, median | 77 s | 40 s |
+
+Five questions came out differently. Dense + BM25 found the inflation target (q05) and the
+government's future role (q59), which dense search had missed, and cited the English row for
+the security rank (q13) instead of the Arabic one the model misread. It stated the right share
+of private-sector jobs for Omanis (q03) but cited the infographic, which does not give it,
+instead of the table row it was also shown. For the four pillars (q48) it said the documents do
+not answer. Time per answer varied too much on this laptop to show the effect of shorter
+prompts; both runs had slow stretches. The not-found replies, whose time is almost all prompt
+reading, show it best.
+
+**The default stays dense search with 8 passages.** Dense + BM25 did better on 3 questions and
+worse on 1, a small difference on a set that favours keyword search (see
+[the question set](#the-question-set)). It gets there by showing passages in the question's
+language: 1 answer cited the other edition, against 40. Here that costs nothing, because the two
+editions say the same thing. But a corpus where some documents exist in one language only is
+the case Sanad is built for, and there keyword methods find same-language passages from other
+documents and push the answer down (see [Why dense only by default](#how-retrieval-works)).
+For a corpus where every document exists in both languages, `SANAD_SEARCH_METHODS=["dense","bm25"]`
+with `SANAD_TOP_K=5` measured slightly better and reads shorter prompts.
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the
@@ -678,7 +725,7 @@ See [.env.example](.env.example) for every setting and its default.
 4. Cross-lingual answering (done)
 5. API and web UI (done)
 6. Polish: tables read row by row, heading paths, lost pages (done)
-7. Evaluation
+7. Evaluation: a question set, retrieval and answer measurements, a hand check (done)
 8. Release
 
 ## License
