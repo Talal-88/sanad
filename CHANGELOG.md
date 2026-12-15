@@ -4,6 +4,39 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-15
+
+Phase 7: evaluation.
+
+### Added
+
+- A question set, `eval/questions.yaml`: 70 questions, of which the documents answer 60
+  (30 Arabic, 30 English; 30 ask for a figure from the indicator tables) and do not answer 10.
+  Each answerable question lists its answering pages in both editions and the figures a
+  correct answer states. `sanad eval questions` validates it against the ingested text.
+- `sanad eval retrieval` measures hit@1, hit@5, hit@8 and MRR@10 for every combination of
+  search methods, against either edition, the question's language and the other language.
+- `sanad eval answers` asks every question through the model and checks citations, expected
+  figures, not-found replies and answer language, and records time and prompt length. Results
+  are written per question, so a run can be resumed with `--resume`.
+- Results of the retrieval run and of two answer runs in `eval/results/`, and a hand check of
+  twelve answers, sentence by sentence, in `eval/faithfulness.md`.
+
+### Notes
+
+- Measured on the development machine (CPU only), `qwen3:4b-instruct`, default settings:
+  dense search put an answering page in the top 8 for 95% of the 60 answerable questions;
+  56 of 60 answers cited a passage from an answering page; 28 of 30 figure questions stated
+  the expected figures; all 10 unanswerable questions got the not-found reply; the median
+  answer took 90 s.
+- The defaults are unchanged. Dense + BM25 with five passages did slightly better on this
+  question set, but cited the other-language edition in 1 answer against 40; see "Comparing
+  two settings" in the README. No score separates answerable from unanswerable questions, so
+  there is no score cut-off for not-found.
+- The evaluation found extraction faults, now listed as known limitations: swapped lam-alef
+  letters in Arabic, Arabic table ranks written in two orders, and a hidden Arabic paragraph
+  on English page 16.
+
 ## [0.6.0] - 2026-12-14
 
 Phase 6: polish.
@@ -198,6 +231,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[0.7.0]: https://github.com/Talal-88/sanad/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Talal-88/sanad/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Talal-88/sanad/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Talal-88/sanad/releases/tag/v0.4.0
