@@ -582,6 +582,34 @@ below rank 10. The other two combinations are in the command's output and the re
   answerable questions with them; one at 0.6 would refuse 5 of the 10 and 27 answerable ones.
   Sanad leaves that decision to the model.
 
+### Answers
+
+```powershell
+uv run sanad eval answers
+```
+
+Every question is asked through the model with the current settings (`-k`, `--method` and
+`--model` change them), and each answer is checked automatically:
+
+- **Answered with a citation**: the model wrote an answer that cites at least one passage.
+- **Cites a passage from an answering page**: at least one cited passage comes from a page
+  that answers the question, in either document.
+- **States the expected figures**: for a figure question, the answer writes every expected
+  number.
+- **Not found**: the model replied that the documents do not answer, which is right only for
+  the questions they do not answer.
+- **Language**: a written answer is in the language of the question.
+
+The command also records how long each answer took and how long the prompt was. It writes
+each result to a file under `eval/results/`, named after the model, `-k` and the search
+methods, as soon as the answer is checked, so a run of about two hours can be stopped and
+continued with `--resume`. `--only` asks a few questions by id.
+
+These checks are narrow. An answer can cite the right page and state the right figure and
+still add a sentence its passages do not support, and a text question has no figure to check.
+So a sample of answers is also checked by hand, sentence by sentence, in
+[eval/faithfulness.md](eval/faithfulness.md).
+
 ## Configuration
 
 Settings come from environment variables prefixed `SANAD_`, or from a `.env` file in the

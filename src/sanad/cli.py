@@ -16,6 +16,16 @@ from sanad.bge import EmbedderUnavailableError
 from sanad.config import SearchMethod, Settings, get_settings
 from sanad.download import DownloadError, download, make_client
 from sanad.embed import Embedder, make_embedder
+from sanad.evaluation.answers import (
+    Run,
+    append_result,
+    failed,
+    format_summary,
+    judge,
+    progress_line,
+    read_results,
+    summarize,
+)
 from sanad.evaluation.questions import (
     DEFAULT_QUESTIONS,
     Question,
@@ -506,3 +516,96 @@ def eval_retrieval(
     text = json.dumps(record, ensure_ascii=False, indent=1) + "\n"
     output.write_text(text, encoding="utf-8", newline="\n")
     typer.echo(f"\nsearched {len(question_set)} questions in {elapsed:.1f} s; wrote {output}")
+
+
+@eval_app.command("answers")
+def eval_answers(
+    questions: Path = _QUESTIONS_OPTION,
+    output: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--output",
+        "-o",
+        help="Results file (JSON lines). Default: named after the model, -k and methods.",
+        dir_okay=False,
+    ),
+    limit: int | None = typer.Option(
+        None, "--limit", "-k", min=1, max=20, help="Passages shown to the model. Default: top_k."
+    ),
+    method: list[str] | None = typer.Option(  # noqa: B008
+        None, "--method", "-m", help="dense, sparse or bm25 (repeatable). Default: setting."
+    ),
+    model: str | None = typer.Option(
+        None, "--model", help="Ollama model tag. Default: llm_model setting."
+    ),
+    only: list[str] | None = typer.Option(  # noqa: B008
+        None, "--only", help="Only these question ids (repeatable)."
+    ),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue a results file, skipping the questions it holds."
+    ),
+) -> None:
+    """Ask every question through the model, check each answer, and summarize the run.
+
+    Each answer is written to the results file as soon as it is checked, so a run that is
+    stopped can be continued with --resume.
+    """
+    settings = get_settings()
+    if model:
+        settings = settings.model_copy(update={"llm_model": model})
+    question_set = _load_question_set(questions)
+    if only:
+        unknown = set(only) - {q.id for q in question_set}
+        if unknown:
+            typer.echo(f"[FAIL] unknown question id: {', '.join(sorted(unknown))}", err=True)
+            raise typer.Exit(code=2)
+        question_set = [q for q in question_set if q.id in only]
+    methods = _parse_methods(method) if method else settings.search_methods
+    run = Run(settings.llm_model, limit or settings.top_k, tuple(methods))
+    output = output or DEFAULT_RESULTS / f"answers-{run.slug()}.jsonl"
+
+    done = read_results(output) if output.exists() else []
+    if done and not resume:
+        typer.echo(
+            f"[FAIL] {output} already holds {len(done)} answers; "
+            "continue it with --resume, or choose another --output",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    other = next((r.run for r in done if r.run != run), None)
+    if other is not None:
+        typer.echo(f"[FAIL] {output} holds answers from another run: {other}", err=True)
+        raise typer.Exit(code=1)
+    done_ids = {r.id for r in done}
+    todo = [q for q in question_set if q.id not in done_ids]
+
+    if todo:
+        status = check_ollama(settings)
+        if not status.model_available:
+            typer.echo(f"[FAIL] ollama: {status.detail}", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Answering {len(todo)} questions; writing to {output}")
+        with _open_retriever(settings, methods) as retriever:
+            llm = make_llm(settings)
+            try:
+                answerer = Answerer(retriever, llm, top_k=run.top_k)
+                for n, question in enumerate(todo, start=1):
+                    started = time.perf_counter()
+                    try:
+                        answer = answerer.answer(question.text)
+                    except LLMError as exc:
+                        elapsed = time.perf_counter() - started
+                        result = failed(question, run, str(exc), seconds=elapsed)
+                    else:
+                        elapsed = time.perf_counter() - started
+                        result = judge(question, answer, run, seconds=elapsed)
+                    append_result(output, result)
+                    typer.echo(f"[{n:>2}/{len(todo)}] {progress_line(result)}")
+            finally:
+                llm.close()
+
+    wanted = {q.id for q in question_set}
+    results = [r for r in read_results(output) if r.id in wanted]
+    if results:
+        typer.echo("")
+        for line in format_summary(summarize(results)):
+            typer.echo(line)
