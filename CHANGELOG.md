@@ -4,6 +4,57 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-15
+
+Phase 8: release. Fixes the extraction faults the evaluation found, measures their effect,
+and adds a quick start to the README.
+
+### Added
+
+- A README quick start, from `git clone` to a cited answer and the web app, followed on a
+  fresh clone; an architecture diagram; and two screenshots of the web app.
+- The event stream of `POST /api/ask` can send `withdrawn`, which means the text streamed so
+  far is not an answer (see Fixed).
+
+### Changed
+
+- The version 0.7.0 evaluation results moved to `eval/results/0.7.0/`; `eval/results/` holds
+  the results of this version.
+
+### Fixed
+
+- Swapped letters in Arabic ligatures: a word drawn as one glyph ("الله") and a lam-alef glyph
+  after a plain lam ("اللامركزية", "للابتكار", "للأراضي"). About 28 Arabic words changed, all
+  corrections.
+- Number pairs in Arabic tables are read in the order the table sets them, so the security
+  rank reads "4/140" instead of "140/4". All 36 Arabic number pairs now match the English
+  edition.
+- Text the page paints over is left out: the old footers on Arabic pages 21 to 43, an older
+  copy of the table on Arabic page 21, an old heading on Arabic page 8 that gave His Majesty
+  Sultan Haitham bin Tarik an earlier title, and the Arabic paragraph hidden on English
+  page 16. It is found only under opaque shapes with straight edges.
+- A reply that wrote a sentence and then `NOT_FOUND` counted as an answer without a citation.
+  A reply that ends with the marker now counts as not found: the CLI marks the streamed text
+  withdrawn, and the web app clears it.
+
+### Upgrading
+
+- Run `sanad ingest` and `sanad index` again: the chunks have changed (116, from 117).
+- Clients of `POST /api/ask` should clear the answer text when a `withdrawn` event arrives.
+
+### Notes
+
+- Measured against 0.7.0 on the development machine (CPU only), `qwen3:4b-instruct`, default
+  settings: dense search still put an answering page in the top 8 for 95% of the 60
+  answerable questions, and hit@1 went from 70% to 68%, one question whose old first hit was
+  hidden text. 29 of 30 figure questions stated the expected figures, against 28; 9 of 10
+  unanswerable questions got the not-found reply, against 10, because the model answered the
+  question about the cost of the vision with the public spending target. The other counts
+  were unchanged. The median answer took 126 s, against 90 s, with prompts of the same length;
+  the cause was not measured.
+- Arabic passages are still found less often than English ones, by the same margin as in
+  0.7.0, so the fixed extraction errors do not explain it.
+
 ## [0.7.0] - 2026-12-15
 
 Phase 7: evaluation.
@@ -231,6 +282,7 @@ Phase 1: project setup.
   that Ollama is reachable and that the configured model has been pulled.
 - GitHub Actions CI running lint, format, type checks and tests on Python 3.11 and 3.12.
 
+[1.0.0]: https://github.com/Talal-88/sanad/releases/tag/v1.0.0
 [0.7.0]: https://github.com/Talal-88/sanad/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Talal-88/sanad/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Talal-88/sanad/releases/tag/v0.5.0
