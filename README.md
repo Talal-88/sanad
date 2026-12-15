@@ -362,8 +362,9 @@ differently; version 0.6 does. `sanad index` records a fingerprint of the chunks
 `sanad search`, `sanad ask`, `sanad serve` and `sanad doctor` warn when it no longer matches
 the ingested chunks, or when an index built by an older version has none.
 
-On the development machine (8 CPU threads, no GPU), indexing the 117 chunks took 141 to 165 s
-in two runs, and a search takes about 0.2 s once the model is loaded. Loading the model from the local cache
+On the development machine (8 CPU threads, no GPU), indexing the 116 chunks of version 1.0 took
+106 and 109 s in two runs (the 117 chunks of version 0.6 took 141 to 165 s), and a search takes
+about 0.2 s once the model is loaded. Loading the model from the local cache
 took 30 s.
 
 ### How retrieval works
@@ -672,39 +673,55 @@ from either document, from the document in the question's language, and from the
 the other language. It prints a table for each, and writes every question's ranks to
 [eval/results/retrieval.json](eval/results/retrieval.json).
 
-Results on the 60 answerable questions, run on 15 December 2026 over the index of the 117
-chunks of version 0.6.0. Searching all 70 questions took 17 to 20 s once the model was loaded.
+Results on the 60 answerable questions, run on 15 December 2026 over the index of the 116
+chunks of version 1.0.0. The results file records version 0.7.0, because the version number
+changes only in the release commit, after the run. Searching all 70 questions took 12 s once
+the model was loaded.
 
 | Methods | Either document: hit@1 | hit@5 | hit@8 | MRR@10 | Other-language document: hit@5 | hit@8 |
 |---|---|---|---|---|---|---|
-| Dense | 70% | 90% | 95% | 0.80 | 73% | 77% |
-| Sparse | 62% | 75% | 83% | 0.68 | 5% | 5% |
-| BM25 | 75% | 98% | 98% | 0.85 | 0% | 3% |
-| Dense + BM25 | 72% | 98% | 98% | 0.82 | 3% | 5% |
-| Dense + sparse + BM25 | 70% | 93% | 97% | 0.79 | 3% | 5% |
+| Dense | 68% | 90% | 95% | 0.79 | 72% | 75% |
+| Sparse | 60% | 75% | 87% | 0.67 | 2% | 2% |
+| BM25 | 75% | 98% | 98% | 0.85 | 0% | 0% |
+| Dense + BM25 | 72% | 98% | 98% | 0.82 | 0% | 2% |
+| Dense + sparse + BM25 | 72% | 95% | 97% | 0.80 | 0% | 2% |
 
 hit@k is the share of questions with a passage from an answering page in the top k; the model
 sees the top 8 by default. MRR@10 is the mean of 1/rank of the first such passage, counting 0
 below rank 10. The other two combinations are in the command's output and the results file.
 
 - **Only dense search finds the other edition.** Dense search put the answering page of the
-  other-language edition in the top 8 for 77% of the questions. Every combination with a
-  keyword method did so for at most 18% (dense + sparse), because keyword methods only find
+  other-language edition in the top 8 for 75% of the questions. Every combination with a
+  keyword method did so for at most 15% (dense + sparse), because keyword methods only find
   passages in the question's language and outvote dense search in the fusion.
 - **Keyword search finds the same-language page more often.** BM25 alone put an answering page
-  first for 75% of the questions and in the top 5 for 98%; dense search for 70% and 90%. The
+  first for 75% of the questions and in the top 5 for 98%; dense search for 68% and 90%. The
   question set favours keyword search, because its questions reuse the documents' words (see
   above), so the gap may be smaller on real users' questions.
 - **Arabic passages are harder to find.** With dense search, an answering page from the Arabic
   edition was in the top 8 for 83% of the Arabic questions and 60% of the English ones; from
-  the English edition, for 90% of the English questions and 93% of the Arabic ones. The
-  Arabic text has extraction errors (see [Known limitations](#known-limitations)) that may
-  contribute; this has not been measured.
+  the English edition, for 90% of both. Version 0.7.0 measured the same, except 93% for the
+  English edition and the Arabic questions, so the extraction errors fixed in version 1.0 do
+  not explain the gap. What does has not been measured.
 - **No score tells the questions the documents cannot answer.** The best dense score of the
   10 such questions ranged from 0.353 to 0.637 (median 0.585), against 0.452 to 0.749 (median
-  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 5
-  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 27 answerable ones.
+  0.610) for the 60 answerable ones. A cut-off at 0.5 would refuse only 2 of the 10, and 4
+  answerable questions with them; one at 0.6 would refuse 5 of the 10 and 28 answerable ones.
   Sanad leaves that decision to the model.
+
+**Before and after the extraction fixes.** Version 1.0 fixed the three extraction faults the
+first evaluation found: swapped letters in Arabic ligatures, number pairs reversed in Arabic
+tables, and text the page paints over (see [How ingestion works](#how-ingestion-works)). This
+changed 21 of the 54 Arabic chunks and merged two English chunks into one, so the index went
+from 117 chunks to 116. Retrieval barely moved. With dense search, hit@8 stayed at 95%, and
+hit@1 went from 70% to 68%, which is one question. Ranks changed for 18 of the 60 questions,
+almost all by one to three places. The question that lost its first place shows a fault in the
+old result, not in the new search: for the four pillars of the vision (q48, Arabic), the
+passage dense search ranked first in version 0.7.0 came from English page 16 and counted as a
+hit in the English edition, but its text was the Arabic paragraph hidden on that page. Now
+the first answering passage is third, from the Arabic edition, and the text English page 16
+shows is not in the top 30. The version 0.7.0 results are kept in
+[eval/results/0.7.0/](eval/results/0.7.0/).
 
 ### Answers
 
@@ -734,50 +751,64 @@ still add a sentence its passages do not support, and a text question has no fig
 So a sample of answers is also checked by hand, sentence by sentence, in
 [eval/faithfulness.md](eval/faithfulness.md).
 
-Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search), run on
-15 December 2026 on the development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB
-RAM, no GPU, Ollama 0.40.21. All 70 questions took 2.5 hours.
+Results with the default settings (`qwen3:4b-instruct`, top 8 passages, dense search) on the
+development machine: AMD Ryzen 7 7730U (8 cores, 16 threads), 16 GB RAM, no GPU, Ollama
+0.40.21. Both versions were run on 15 December 2026: version 0.7.0 before the extraction
+fixes, in 2.5 hours for all 70 questions, and version 1.0.0 after them, in 3 hours 16 minutes.
 
-| Check | Result |
-|---|---|
-| Answerable questions answered with a citation | 58 of 60 (97%) |
-| ... that cite a passage from an answering page | 56 of 60 (93%) |
-| ... that were shown a passage from an answering page | 57 of 60 (95%) |
-| Figure questions whose answer states the expected figures | 28 of 30 (93%) |
-| Answerable questions the model said the documents do not answer | 1 of 60 |
-| Questions the documents do not answer that got the not-found reply | 10 of 10 |
-| Written answers in the language of the question | 59 of 59 |
-| Time per answer | median 90 s, 47 to 584 s |
-| Prompt length | median 3,558 tokens, 2,104 to 5,011 |
+| Check | Version 0.7.0 | Version 1.0.0 |
+|---|---|---|
+| Answerable questions answered with a citation | 58 of 60 (97%) | 58 of 60 (97%) |
+| ... that cite a passage from an answering page | 56 of 60 (93%) | 56 of 60 (93%) |
+| ... that were shown a passage from an answering page | 57 of 60 (95%) | 57 of 60 (95%) |
+| Figure questions whose answer states the expected figures | 28 of 30 (93%) | 29 of 30 (97%) |
+| Answerable questions the model said the documents do not answer | 1 of 60 | 2 of 60 |
+| Questions the documents do not answer that got the not-found reply | 10 of 10 | 9 of 10 |
+| Written answers in the language of the question | 59 of 59 | 59 of 59 |
+| Time per answer | median 90 s, 47 to 584 s | median 126 s, 41 to 824 s (68 answers, see below) |
+| Prompt length | median 3,558 tokens, 2,104 to 5,011 | median 3,556 tokens, 2,104 to 5,008 |
 
-What went wrong:
+The model runs with a fixed seed, so the same prompt gets the same reply. But the fixes changed
+the text of 21 Arabic chunks, and so the passages shown or their wording for many questions:
+43 of the 70 answers came out word for word the same. The two columns compare the two
+versions, not the effect of each fix alone.
 
-- **Retrieval missed three questions.** For the inflation target (q05), the national
+What went wrong in version 1.0.0, and what changed since 0.7.0:
+
+- **Retrieval missed the same three questions.** For the inflation target (q05), the national
   priorities (q36) and the government's future role in public services (q59), no passage from
-  an answering page was among the eight shown (dense ranks 13, 22 and 10). The model said the
+  an answering page was among the eight shown (dense ranks 12, 20 and 10). The model said the
   documents do not answer q05, and answered q36 and q59 from other pages.
-- **One wrong figure.** Asked for Oman's 2018 rank on the security pillar of the Global
-  Competitiveness Index (4th of 140), the model answered "140 out of 140", citing the Arabic
-  table row. That row gives the rank as "140/4", while most Arabic rows put the rank first
-  ("78 /190").
-- **One reply mixed a sentence with `NOT_FOUND`.** For the four pillars of the vision (q48,
-  Arabic), the model wrote that the sources do not name them and then `NOT_FOUND` on its own
-  line. Sanad treats only a bare `NOT_FOUND` as not found, so this counted as an answer
-  without a citation. Passages from the answering pages had been shown.
-- **Time.** Answers to q23 to q35 took 181 to 584 s, against a median of 81 s (47 to 222 s)
-  for the other 57, although their prompts were no longer. The cause was not measured; the
-  machine was not idle during the run. A not-found reply still took 49 to 95 s, because the
-  model reads the whole prompt first.
+- **The wrong figure is fixed.** Asked for Oman's 2018 rank on the security pillar of the
+  Global Competitiveness Index (q13), the model now answers "4th out of 140", citing the Arabic
+  table row. In version 0.7.0 that row read "140/4", and the model answered "140 out of 140".
+- **One question the documents do not answer got an answer.** Asked how much the government
+  will spend on implementing the vision (u03), the model gave the 2040 target for public
+  expenditure as a share of GDP (25%), citing the English indicator table. The figure is in the
+  documents, but it is not the cost of the vision. In version 0.7.0, shown 6 of the same
+  passages, the model replied that the documents do not answer.
+- **The four pillars (q48) are still not answered.** The model said the documents do not
+  answer, although a passage from the answering Arabic page was shown. In version 0.7.0 it
+  wrote a sentence saying so and then `NOT_FOUND`, which counted as an answer without a
+  citation; a reply that ends with the marker now counts as not found.
+- **Time.** Answers took a median of 126 s, against 90 s in version 0.7.0, although the prompts
+  were as long and the replies as short (a median of 35.5 generated tokens, against 35). So
+  the model had the same work to do; why it was slower was not measured, and times varied
+  widely within both runs. The slowest answer took 824 s (q46). Two answers are left out of
+  the time figures: q01 and q02 took 7 and 10 s, because Ollama still held their prompts from
+  screenshots taken just before the run. A not-found reply took 41 to 101 s.
 
-The hand check of twelve answers found 12 of 15 sentences supported by the passages they cite,
-1 supported by another passage the model was shown, and 2 that state something the passages
-do not: a target's "or top 10 countries" turned into "counts as top 10", and a definition of
-three-dimensional cities that adds ideas from nearby sentences. The details are in
-[eval/faithfulness.md](eval/faithfulness.md).
+The hand check of twelve answers from version 0.7.0 found 12 of 15 sentences supported by the
+passages they cite, 1 supported by another passage the model was shown, and 2 that state
+something the passages do not: a target's "or top 10 countries" turned into "counts as top
+10", and a definition of three-dimensional cities that adds ideas from nearby sentences. The
+details are in [eval/faithfulness.md](eval/faithfulness.md). It was not repeated for version
+1.0.0, where 6 of those 12 answers are word for word the same and 6 changed.
 
 #### Comparing two settings
 
-Retrieval suggested one alternative to the default: dense + BM25 put an answering page in the
+This comparison was run on version 0.7.0 and not repeated for 1.0.0. Retrieval suggested one
+alternative to the default: dense + BM25 put an answering page in the
 top 5 for 98% of the questions, against 95% in the top 8 for dense alone, so the model could
 read shorter prompts. Both settings were run through the model on all 70 questions on the same
 day and machine:

@@ -1,34 +1,34 @@
 {
- "sanad": "0.6.0",
- "run_at": "2026-12-15T04:59:59+00:00",
+ "sanad": "0.7.0",
+ "run_at": "2026-12-15T10:38:52+00:00",
  "questions_file": "eval/questions.yaml",
  "index": {
   "model": "BAAI/bge-m3",
-  "chunks": 117,
-  "chunks_digest": "ab5dc2af48cfc0ecb4f78c7d977535b64e92c59c3814d2b44434ce13cf953a22"
+  "chunks": 116,
+  "chunks_digest": "3818e14844fd31481fdc47886f1b3fde328b1246836ed4a0ecd2f8b58cf40434"
  },
  "candidates_per_method": 30,
- "seconds": 16.8,
+ "seconds": 12.3,
  "summary": [
   {
    "methods": "dense",
    "target": "any",
    "language": "all",
    "questions": 60,
-   "hit@1": 42,
+   "hit@1": 41,
    "hit@5": 54,
    "hit@8": 57,
-   "mrr@10": 0.7961
+   "mrr@10": 0.7853
   },
   {
    "methods": "dense",
    "target": "any",
    "language": "ar",
    "questions": 30,
-   "hit@1": 24,
+   "hit@1": 23,
    "hit@5": 27,
    "hit@8": 29,
-   "mrr@10": 0.8631
+   "mrr@10": 0.8414
   },
   {
    "methods": "dense",
@@ -45,10 +45,10 @@
    "target": "same",
    "language": "all",
    "questions": 60,
-   "hit@1": 30,
-   "hit@5": 50,
+   "hit@1": 29,
+   "hit@5": 51,
    "hit@8": 52,
-   "mrr@10": 0.63
+   "mrr@10": 0.6187
   },
   {
    "methods": "dense",
@@ -56,19 +56,19 @@
    "language": "ar",
    "questions": 30,
    "hit@1": 12,
-   "hit@5": 24,
+   "hit@5": 25,
    "hit@8": 25,
-   "mrr@10": 0.5475
+   "mrr@10": 0.5415
   },
   {
    "methods": "dense",
    "target": "same",
    "language": "en",
    "questions": 30,
-   "hit@1": 18,
+   "hit@1": 17,
    "hit@5": 26,
    "hit@8": 27,
-   "mrr@10": 0.7125
+   "mrr@10": 0.6958
   },
   {
    "methods": "dense",
@@ -76,49 +76,49 @@
    "language": "all",
    "questions": 60,
    "hit@1": 12,
-   "hit@5": 44,
-   "hit@8": 46,
-   "mrr@10": 0.4162
+   "hit@5": 43,
+   "hit@8": 45,
+   "mrr@10": 0.4153
   },
   {
    "methods": "dense",
    "target": "other",
    "language": "ar",
    "questions": 30,
-   "hit@1": 12,
-   "hit@5": 26,
-   "hit@8": 28,
-   "mrr@10": 0.6297
+   "hit@1": 11,
+   "hit@5": 25,
+   "hit@8": 27,
+   "mrr@10": 0.6025
   },
   {
    "methods": "dense",
    "target": "other",
    "language": "en",
    "questions": 30,
-   "hit@1": 0,
+   "hit@1": 1,
    "hit@5": 18,
    "hit@8": 18,
-   "mrr@10": 0.2026
+   "mrr@10": 0.2281
   },
   {
    "methods": "sparse",
    "target": "any",
    "language": "all",
    "questions": 60,
-   "hit@1": 37,
+   "hit@1": 36,
    "hit@5": 45,
-   "hit@8": 50,
-   "mrr@10": 0.6841
+   "hit@8": 52,
+   "mrr@10": 0.6739
   },
   {
    "methods": "sparse",
    "target": "any",
    "language": "ar",
    "questions": 30,
-   "hit@1": 23,
+   "hit@1": 22,
    "hit@5": 24,
-   "hit@8": 27,
-   "mrr@10": 0.801
+   "hit@8": 29,
+   "mrr@10": 0.7805
   },
   {
    "methods": "sparse",
@@ -137,8 +137,8 @@
    "questions": 60,
    "hit@1": 36,
    "hit@5": 44,
-   "hit@8": 49,
-   "mrr@10": 0.6625
+   "hit@8": 51,
+   "mrr@10": 0.6655
   },
   {
    "methods": "sparse",
@@ -147,8 +147,8 @@
    "questions": 30,
    "hit@1": 22,
    "hit@5": 24,
-   "hit@8": 27,
-   "mrr@10": 0.7744
+   "hit@8": 29,
+   "mrr@10": 0.7805
   },
   {
    "methods": "sparse",
@@ -165,20 +165,20 @@
    "target": "other",
    "language": "all",
    "questions": 60,
-   "hit@1": 1,
-   "hit@5": 3,
-   "hit@8": 3,
-   "mrr@10": 0.0333
+   "hit@1": 0,
+   "hit@5": 1,
+   "hit@8": 1,
+   "mrr@10": 0.0083
   },
   {
    "methods": "sparse",
    "target": "other",
    "language": "ar",
    "questions": 30,
-   "hit@1": 1,
-   "hit@5": 2,
-   "hit@8": 2,
-   "mrr@10": 0.05
+   "hit@1": 0,
+   "hit@5": 0,
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "sparse",
@@ -198,7 +198,7 @@
    "hit@1": 45,
    "hit@5": 59,
    "hit@8": 59,
-   "mrr@10": 0.8472
+   "mrr@10": 0.8486
   },
   {
    "methods": "bm25",
@@ -208,7 +208,7 @@
    "hit@1": 23,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8667
+   "mrr@10": 0.8694
   },
   {
    "methods": "bm25",
@@ -228,7 +228,7 @@
    "hit@1": 45,
    "hit@5": 59,
    "hit@8": 59,
-   "mrr@10": 0.8472
+   "mrr@10": 0.8486
   },
   {
    "methods": "bm25",
@@ -238,7 +238,7 @@
    "hit@1": 23,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8667
+   "mrr@10": 0.8694
   },
   {
    "methods": "bm25",
@@ -257,8 +257,8 @@
    "questions": 60,
    "hit@1": 0,
    "hit@5": 0,
-   "hit@8": 2,
-   "mrr@10": 0.0052
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "bm25",
@@ -267,8 +267,8 @@
    "questions": 30,
    "hit@1": 0,
    "hit@5": 0,
-   "hit@8": 2,
-   "mrr@10": 0.0103
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "bm25",
@@ -285,80 +285,80 @@
    "target": "any",
    "language": "all",
    "questions": 60,
-   "hit@1": 40,
+   "hit@1": 38,
    "hit@5": 55,
-   "hit@8": 57,
-   "mrr@10": 0.7609
+   "hit@8": 58,
+   "mrr@10": 0.7428
   },
   {
    "methods": "dense+sparse",
    "target": "any",
    "language": "ar",
    "questions": 30,
-   "hit@1": 22,
+   "hit@1": 19,
    "hit@5": 28,
-   "hit@8": 29,
-   "mrr@10": 0.8131
+   "hit@8": 30,
+   "mrr@10": 0.7631
   },
   {
    "methods": "dense+sparse",
    "target": "any",
+   "language": "en",
+   "questions": 30,
+   "hit@1": 19,
+   "hit@5": 27,
+   "hit@8": 28,
+   "mrr@10": 0.7225
+  },
+  {
+   "methods": "dense+sparse",
+   "target": "same",
+   "language": "all",
+   "questions": 60,
+   "hit@1": 37,
+   "hit@5": 54,
+   "hit@8": 57,
+   "mrr@10": 0.7262
+  },
+  {
+   "methods": "dense+sparse",
+   "target": "same",
+   "language": "ar",
+   "questions": 30,
+   "hit@1": 19,
+   "hit@5": 28,
+   "hit@8": 30,
+   "mrr@10": 0.7631
+  },
+  {
+   "methods": "dense+sparse",
+   "target": "same",
    "language": "en",
    "questions": 30,
    "hit@1": 18,
-   "hit@5": 27,
-   "hit@8": 28,
-   "mrr@10": 0.7087
-  },
-  {
-   "methods": "dense+sparse",
-   "target": "same",
-   "language": "all",
-   "questions": 60,
-   "hit@1": 38,
-   "hit@5": 54,
-   "hit@8": 56,
-   "mrr@10": 0.7309
-  },
-  {
-   "methods": "dense+sparse",
-   "target": "same",
-   "language": "ar",
-   "questions": 30,
-   "hit@1": 21,
-   "hit@5": 28,
-   "hit@8": 29,
-   "mrr@10": 0.7865
-  },
-  {
-   "methods": "dense+sparse",
-   "target": "same",
-   "language": "en",
-   "questions": 30,
-   "hit@1": 17,
    "hit@5": 26,
    "hit@8": 27,
-   "mrr@10": 0.6753
+   "mrr@10": 0.6892
   },
   {
    "methods": "dense+sparse",
    "target": "other",
    "language": "all",
    "questions": 60,
-   "hit@1": 2,
-   "hit@5": 3,
-   "hit@8": 11,
-   "mrr@10": 0.068
+   "hit@1": 1,
+   "hit@5": 1,
+   "hit@8": 9,
+   "mrr@10": 0.0442
   },
   {
    "methods": "dense+sparse",
    "target": "other",
    "language": "ar",
    "questions": 30,
-   "hit@1": 1,
-   "hit@5": 2,
-   "hit@8": 6,
-   "mrr@10": 0.081
+   "hit@1": 0,
+   "hit@5": 0,
+   "hit@8": 4,
+   "mrr@10": 0.0334
   },
   {
    "methods": "dense+sparse",
@@ -378,7 +378,7 @@
    "hit@1": 43,
    "hit@5": 59,
    "hit@8": 59,
-   "mrr@10": 0.8233
+   "mrr@10": 0.8214
   },
   {
    "methods": "dense+bm25",
@@ -388,7 +388,7 @@
    "hit@1": 21,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8261
+   "mrr@10": 0.8222
   },
   {
    "methods": "dense+bm25",
@@ -408,7 +408,7 @@
    "hit@1": 43,
    "hit@5": 59,
    "hit@8": 59,
-   "mrr@10": 0.8219
+   "mrr@10": 0.8214
   },
   {
    "methods": "dense+bm25",
@@ -418,7 +418,7 @@
    "hit@1": 21,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8233
+   "mrr@10": 0.8222
   },
   {
    "methods": "dense+bm25",
@@ -436,9 +436,9 @@
    "language": "all",
    "questions": 60,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 3,
-   "mrr@10": 0.0249
+   "hit@5": 0,
+   "hit@8": 1,
+   "mrr@10": 0.0147
   },
   {
    "methods": "dense+bm25",
@@ -446,9 +446,9 @@
    "language": "ar",
    "questions": 30,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 3,
-   "mrr@10": 0.0497
+   "hit@5": 0,
+   "hit@8": 1,
+   "mrr@10": 0.0294
   },
   {
    "methods": "dense+bm25",
@@ -465,20 +465,20 @@
    "target": "any",
    "language": "all",
    "questions": 60,
-   "hit@1": 40,
+   "hit@1": 44,
    "hit@5": 57,
    "hit@8": 57,
-   "mrr@10": 0.7644
+   "mrr@10": 0.8061
   },
   {
    "methods": "sparse+bm25",
    "target": "any",
    "language": "ar",
    "questions": 30,
-   "hit@1": 23,
+   "hit@1": 27,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8528
+   "mrr@10": 0.9361
   },
   {
    "methods": "sparse+bm25",
@@ -495,20 +495,20 @@
    "target": "same",
    "language": "all",
    "questions": 60,
-   "hit@1": 40,
+   "hit@1": 44,
    "hit@5": 57,
    "hit@8": 57,
-   "mrr@10": 0.7622
+   "mrr@10": 0.8061
   },
   {
    "methods": "sparse+bm25",
    "target": "same",
    "language": "ar",
    "questions": 30,
-   "hit@1": 23,
+   "hit@1": 27,
    "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8483
+   "mrr@10": 0.9361
   },
   {
    "methods": "sparse+bm25",
@@ -526,9 +526,9 @@
    "language": "all",
    "questions": 60,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 2,
-   "mrr@10": 0.0139
+   "hit@5": 0,
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "sparse+bm25",
@@ -536,9 +536,9 @@
    "language": "ar",
    "questions": 30,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 2,
-   "mrr@10": 0.0278
+   "hit@5": 0,
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "sparse+bm25",
@@ -555,20 +555,20 @@
    "target": "any",
    "language": "all",
    "questions": 60,
-   "hit@1": 42,
-   "hit@5": 56,
+   "hit@1": 43,
+   "hit@5": 57,
    "hit@8": 58,
-   "mrr@10": 0.7932
+   "mrr@10": 0.8025
   },
   {
    "methods": "dense+sparse+bm25",
    "target": "any",
    "language": "ar",
    "questions": 30,
-   "hit@1": 24,
-   "hit@5": 29,
+   "hit@1": 25,
+   "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8714
+   "mrr@10": 0.89
   },
   {
    "methods": "dense+sparse+bm25",
@@ -585,20 +585,20 @@
    "target": "same",
    "language": "all",
    "questions": 60,
-   "hit@1": 42,
-   "hit@5": 56,
+   "hit@1": 43,
+   "hit@5": 57,
    "hit@8": 58,
-   "mrr@10": 0.7918
+   "mrr@10": 0.8025
   },
   {
    "methods": "dense+sparse+bm25",
    "target": "same",
    "language": "ar",
    "questions": 30,
-   "hit@1": 24,
-   "hit@5": 29,
+   "hit@1": 25,
+   "hit@5": 30,
    "hit@8": 30,
-   "mrr@10": 0.8687
+   "mrr@10": 0.89
   },
   {
    "methods": "dense+sparse+bm25",
@@ -616,9 +616,9 @@
    "language": "all",
    "questions": 60,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 3,
-   "mrr@10": 0.0163
+   "hit@5": 0,
+   "hit@8": 1,
+   "mrr@10": 0.0024
   },
   {
    "methods": "dense+sparse+bm25",
@@ -626,9 +626,9 @@
    "language": "ar",
    "questions": 30,
    "hit@1": 0,
-   "hit@5": 2,
-   "hit@8": 2,
-   "mrr@10": 0.0278
+   "hit@5": 0,
+   "hit@8": 0,
+   "mrr@10": 0.0
   },
   {
    "methods": "dense+sparse+bm25",
@@ -785,7 +785,7 @@
     "sparse": {
      "any": 1,
      "same": 1,
-     "other": 30
+     "other": 26
     },
     "bm25": {
      "any": 1,
@@ -800,12 +800,12 @@
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 14
+     "other": 15
     },
     "sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 46
+     "other": 38
     },
     "dense+sparse+bm25": {
      "any": 1,
@@ -821,9 +821,9 @@
    "top_dense_score": 0.6372,
    "ranks": {
     "dense": {
-     "any": 13,
-     "same": 13,
-     "other": 29
+     "any": 12,
+     "same": 12,
+     "other": 28
     },
     "sparse": {
      "any": null,
@@ -838,22 +838,22 @@
     "dense+sparse": {
      "any": 23,
      "same": 23,
-     "other": 38
+     "other": 37
     },
     "dense+bm25": {
      "any": 4,
      "same": 4,
-     "other": 41
+     "other": 39
     },
     "sparse+bm25": {
-     "any": 25,
-     "same": 25,
+     "any": 24,
+     "same": 24,
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 16,
-     "same": 16,
-     "other": 42
+     "any": 15,
+     "same": 15,
+     "other": 41
     }
    }
   },
@@ -939,7 +939,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 29
+     "other": 30
     }
    }
   },
@@ -1000,7 +1000,7 @@
     "sparse": {
      "any": 3,
      "same": 3,
-     "other": 22
+     "other": 21
     },
     "bm25": {
      "any": 1,
@@ -1020,7 +1020,7 @@
     "sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 33
+     "other": 31
     },
     "dense+sparse+bm25": {
      "any": 1,
@@ -1081,7 +1081,7 @@
     "dense": {
      "any": 1,
      "same": 1,
-     "other": 3
+     "other": 2
     },
     "sparse": {
      "any": 1,
@@ -1182,7 +1182,7 @@
     "dense+sparse": {
      "any": 5,
      "same": 5,
-     "other": 19
+     "other": 18
     },
     "dense+bm25": {
      "any": 3,
@@ -1197,7 +1197,7 @@
     "dense+sparse+bm25": {
      "any": 4,
      "same": 4,
-     "other": 27
+     "other": 26
     }
    }
   },
@@ -1215,7 +1215,7 @@
     "sparse": {
      "any": 1,
      "same": 1,
-     "other": 28
+     "other": 27
     },
     "bm25": {
      "any": 1,
@@ -1225,7 +1225,7 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 13
+     "other": 12
     },
     "dense+bm25": {
      "any": 1,
@@ -1235,7 +1235,7 @@
     "sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 19
+     "other": 20
     },
     "dense+sparse+bm25": {
      "any": 1,
@@ -1258,7 +1258,7 @@
     "sparse": {
      "any": 5,
      "same": 5,
-     "other": 20
+     "other": 19
     },
     "bm25": {
      "any": 1,
@@ -1278,7 +1278,7 @@
     "sparse+bm25": {
      "any": 2,
      "same": 2,
-     "other": 29
+     "other": 28
     },
     "dense+sparse+bm25": {
      "any": 1,
@@ -1311,12 +1311,12 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 16
+     "other": 15
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 16
+     "other": 15
     },
     "sparse+bm25": {
      "any": 1,
@@ -1326,7 +1326,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 25
+     "other": 26
     }
    }
   },
@@ -1334,7 +1334,7 @@
    "id": "q17",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.6022,
+   "top_dense_score": 0.599,
    "ranks": {
     "dense": {
      "any": 1,
@@ -1359,7 +1359,7 @@
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 14
+     "other": 15
     },
     "sparse+bm25": {
      "any": 1,
@@ -1369,7 +1369,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 30
+     "other": 29
     }
    }
   },
@@ -1402,7 +1402,7 @@
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 14
+     "other": 13
     },
     "sparse+bm25": {
      "any": 1,
@@ -1424,7 +1424,7 @@
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 3,
+     "same": 4,
      "other": 1
     },
     "sparse": {
@@ -1440,12 +1440,12 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 15
+     "other": 14
     },
     "dense+bm25": {
      "any": 2,
      "same": 2,
-     "other": 13
+     "other": 12
     },
     "sparse+bm25": {
      "any": 1,
@@ -1463,7 +1463,7 @@
    "id": "q20",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.662,
+   "top_dense_score": 0.6659,
    "ranks": {
     "dense": {
      "any": 2,
@@ -1506,7 +1506,7 @@
    "id": "q21",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.5212,
+   "top_dense_score": 0.5246,
    "ranks": {
     "dense": {
      "any": 6,
@@ -1541,7 +1541,7 @@
     "dense+sparse+bm25": {
      "any": 3,
      "same": 3,
-     "other": 17
+     "other": 18
     }
    }
   },
@@ -1602,7 +1602,7 @@
     "sparse": {
      "any": 1,
      "same": 1,
-     "other": 30
+     "other": null
     },
     "bm25": {
      "any": 2,
@@ -1612,22 +1612,22 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 9
+     "other": 18
     },
     "dense+bm25": {
      "any": 2,
      "same": 2,
-     "other": 11
+     "other": 13
     },
     "sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 40
+     "other": null
     },
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 14
+     "other": 27
     }
    }
   },
@@ -1635,7 +1635,7 @@
    "id": "q24",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.7467,
+   "top_dense_score": 0.7376,
    "ranks": {
     "dense": {
      "any": 1,
@@ -1741,12 +1741,12 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 22
+     "other": 23
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 18
+     "other": 19
     },
     "sparse+bm25": {
      "any": 1,
@@ -1764,12 +1764,12 @@
    "id": "q27",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.6799,
+   "top_dense_score": 0.6768,
    "ranks": {
     "dense": {
      "any": 2,
-     "same": 2,
-     "other": 3
+     "same": 3,
+     "other": 2
     },
     "sparse": {
      "any": 1,
@@ -1797,8 +1797,8 @@
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 1,
-     "same": 1,
+     "any": 2,
+     "same": 2,
      "other": 24
     }
    }
@@ -1807,7 +1807,7 @@
    "id": "q28",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.6162,
+   "top_dense_score": 0.6167,
    "ranks": {
     "dense": {
      "any": 1,
@@ -1854,7 +1854,7 @@
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 2,
+     "same": 3,
      "other": 1
     },
     "sparse": {
@@ -1941,7 +1941,7 @@
     "dense": {
      "any": 1,
      "same": 1,
-     "other": 11
+     "other": 10
     },
     "sparse": {
      "any": 10,
@@ -1954,14 +1954,14 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 3,
-     "same": 3,
-     "other": 22
+     "any": 4,
+     "same": 4,
+     "other": 23
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 24
+     "other": 23
     },
     "sparse+bm25": {
      "any": 2,
@@ -1971,7 +1971,7 @@
     "dense+sparse+bm25": {
      "any": 2,
      "same": 2,
-     "other": 28
+     "other": 27
     }
    }
   },
@@ -1979,12 +1979,12 @@
    "id": "q32",
    "language": "en",
    "answerable": true,
-   "top_dense_score": 0.4908,
+   "top_dense_score": 0.5379,
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 1,
-     "other": 2
+     "same": 2,
+     "other": 1
     },
     "sparse": {
      "any": 1,
@@ -1999,7 +1999,7 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 15
+     "other": 14
     },
     "dense+bm25": {
      "any": 1,
@@ -2014,7 +2014,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 24
+     "other": 23
     }
    }
   },
@@ -2057,7 +2057,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 35
+     "other": 36
     }
    }
   },
@@ -2108,7 +2108,7 @@
    "id": "q35",
    "language": "en",
    "answerable": true,
-   "top_dense_score": 0.5632,
+   "top_dense_score": 0.5462,
    "ranks": {
     "dense": {
      "any": 1,
@@ -2126,8 +2126,8 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 2,
-     "same": 2,
+     "any": 1,
+     "same": 1,
      "other": 13
     },
     "dense+bm25": {
@@ -2154,23 +2154,23 @@
    "top_dense_score": 0.7485,
    "ranks": {
     "dense": {
-     "any": 22,
-     "same": 22,
+     "any": 20,
+     "same": 20,
      "other": null
     },
     "sparse": {
-     "any": 18,
-     "same": 18,
+     "any": 17,
+     "same": 17,
      "other": null
     },
     "bm25": {
-     "any": 18,
-     "same": 18,
+     "any": 20,
+     "same": 20,
      "other": null
     },
     "dense+sparse": {
-     "any": 20,
-     "same": 20,
+     "any": 18,
+     "same": 18,
      "other": null
     },
     "dense+bm25": {
@@ -2179,13 +2179,13 @@
      "other": null
     },
     "sparse+bm25": {
-     "any": 16,
-     "same": 16,
+     "any": 17,
+     "same": 17,
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 14,
-     "same": 14,
+     "any": 15,
+     "same": 15,
      "other": null
     }
    }
@@ -2199,7 +2199,7 @@
     "dense": {
      "any": 2,
      "same": 2,
-     "other": 20
+     "other": 19
     },
     "sparse": {
      "any": 8,
@@ -2214,7 +2214,7 @@
     "dense+sparse": {
      "any": 3,
      "same": 3,
-     "other": 33
+     "other": 32
     },
     "dense+bm25": {
      "any": 1,
@@ -2229,7 +2229,7 @@
     "dense+sparse+bm25": {
      "any": 3,
      "same": 3,
-     "other": 37
+     "other": 36
     }
    }
   },
@@ -2457,7 +2457,7 @@
     "dense": {
      "any": 3,
      "same": 3,
-     "other": 26
+     "other": 24
     },
     "sparse": {
      "any": 9,
@@ -2472,12 +2472,12 @@
     "dense+sparse": {
      "any": 3,
      "same": 3,
-     "other": 41
+     "other": 39
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 39
+     "other": 36
     },
     "sparse+bm25": {
      "any": 4,
@@ -2487,7 +2487,7 @@
     "dense+sparse+bm25": {
      "any": 3,
      "same": 3,
-     "other": 47
+     "other": 46
     }
    }
   },
@@ -2500,7 +2500,7 @@
     "dense": {
      "any": 8,
      "same": 8,
-     "other": null
+     "other": 28
     },
     "sparse": {
      "any": 5,
@@ -2515,12 +2515,12 @@
     "dense+sparse": {
      "any": 7,
      "same": 7,
-     "other": null
+     "other": 32
     },
     "dense+bm25": {
      "any": 5,
      "same": 5,
-     "other": null
+     "other": 35
     },
     "sparse+bm25": {
      "any": 4,
@@ -2530,7 +2530,7 @@
     "dense+sparse+bm25": {
      "any": 5,
      "same": 5,
-     "other": null
+     "other": 36
     }
    }
   },
@@ -2586,7 +2586,7 @@
     "dense": {
      "any": 1,
      "same": 1,
-     "other": 24
+     "other": 22
     },
     "sparse": {
      "any": 1,
@@ -2601,12 +2601,12 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 32
+     "other": 31
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 34
+     "other": 33
     },
     "sparse+bm25": {
      "any": 1,
@@ -2616,7 +2616,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 39
+     "other": 37
     }
    }
   },
@@ -2628,7 +2628,7 @@
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 20,
+     "same": 21,
      "other": 1
     },
     "sparse": {
@@ -2644,12 +2644,12 @@
     "dense+sparse": {
      "any": 6,
      "same": 6,
-     "other": 14
+     "other": 13
     },
     "dense+bm25": {
      "any": 4,
      "same": 4,
-     "other": 15
+     "other": 14
     },
     "sparse+bm25": {
      "any": 1,
@@ -2667,42 +2667,42 @@
    "id": "q48",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.6434,
+   "top_dense_score": 0.637,
    "ranks": {
     "dense": {
-     "any": 1,
-     "same": 4,
-     "other": 1
+     "any": 3,
+     "same": 3,
+     "other": null
     },
     "sparse": {
-     "any": 1,
-     "same": 5,
-     "other": 1
+     "any": 4,
+     "same": 4,
+     "other": null
     },
     "bm25": {
      "any": 4,
      "same": 4,
-     "other": 7
+     "other": null
     },
     "dense+sparse": {
-     "any": 1,
-     "same": 5,
-     "other": 1
+     "any": 4,
+     "same": 4,
+     "other": null
     },
     "dense+bm25": {
      "any": 3,
-     "same": 4,
-     "other": 3
+     "same": 3,
+     "other": null
     },
     "sparse+bm25": {
-     "any": 3,
-     "same": 5,
-     "other": 3
+     "any": 4,
+     "same": 4,
+     "other": null
     },
     "dense+sparse+bm25": {
      "any": 3,
-     "same": 4,
-     "other": 3
+     "same": 3,
+     "other": null
     }
    }
   },
@@ -2714,38 +2714,38 @@
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 4,
+     "same": 3,
      "other": 1
     },
     "sparse": {
      "any": 1,
      "same": 1,
-     "other": 2
+     "other": null
     },
     "bm25": {
      "any": 1,
      "same": 1,
-     "other": 6
+     "other": null
     },
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 2
+     "other": 10
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 2
+     "other": 9
     },
     "sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 2
+     "other": null
     },
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 2
+     "other": 25
     }
    }
   },
@@ -2761,18 +2761,18 @@
      "other": 1
     },
     "sparse": {
-     "any": 8,
-     "same": 8,
+     "any": 7,
+     "same": 7,
      "other": null
     },
     "bm25": {
-     "any": 4,
-     "same": 4,
+     "any": 3,
+     "same": 3,
      "other": null
     },
     "dense+sparse": {
-     "any": 4,
-     "same": 4,
+     "any": 3,
+     "same": 3,
      "other": 10
     },
     "dense+bm25": {
@@ -2781,14 +2781,14 @@
      "other": 9
     },
     "sparse+bm25": {
-     "any": 3,
-     "same": 3,
+     "any": 2,
+     "same": 2,
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 2,
-     "same": 2,
-     "other": 22
+     "any": 1,
+     "same": 1,
+     "other": 20
     }
    }
   },
@@ -2831,7 +2831,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 28
+     "other": 29
     }
    }
   },
@@ -2917,7 +2917,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 27
+     "other": 26
     }
    }
   },
@@ -2929,12 +2929,12 @@
    "ranks": {
     "dense": {
      "any": 1,
-     "same": 7,
+     "same": 5,
      "other": 1
     },
     "sparse": {
-     "any": 10,
-     "same": 10,
+     "any": 9,
+     "same": 9,
      "other": null
     },
     "bm25": {
@@ -2945,21 +2945,21 @@
     "dense+sparse": {
      "any": 3,
      "same": 3,
-     "other": 11
+     "other": 10
     },
     "dense+bm25": {
-     "any": 2,
-     "same": 2,
-     "other": 11
+     "any": 1,
+     "same": 1,
+     "other": 10
     },
     "sparse+bm25": {
-     "any": 4,
-     "same": 4,
+     "any": 3,
+     "same": 3,
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 2,
-     "same": 2,
+     "any": 1,
+     "same": 1,
      "other": 21
     }
    }
@@ -2968,16 +2968,16 @@
    "id": "q55",
    "language": "ar",
    "answerable": true,
-   "top_dense_score": 0.666,
+   "top_dense_score": 0.6651,
    "ranks": {
     "dense": {
-     "any": 8,
-     "same": 10,
-     "other": 8
+     "any": 7,
+     "same": 9,
+     "other": 7
     },
     "sparse": {
-     "any": 9,
-     "same": 9,
+     "any": 6,
+     "same": 6,
      "other": null
     },
     "bm25": {
@@ -2986,24 +2986,24 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 9,
-     "same": 9,
-     "other": 22
+     "any": 7,
+     "same": 7,
+     "other": 20
     },
     "dense+bm25": {
-     "any": 5,
-     "same": 5,
-     "other": 17
+     "any": 4,
+     "same": 4,
+     "other": 18
     },
     "sparse+bm25": {
-     "any": 3,
-     "same": 3,
+     "any": 1,
+     "same": 1,
      "other": null
     },
     "dense+sparse+bm25": {
-     "any": 7,
-     "same": 7,
-     "other": 24
+     "any": 5,
+     "same": 5,
+     "other": 25
     }
    }
   },
@@ -3019,8 +3019,8 @@
      "other": 1
     },
     "sparse": {
-     "any": 8,
-     "same": 8,
+     "any": 7,
+     "same": 7,
      "other": null
     },
     "bm25": {
@@ -3029,24 +3029,24 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 5,
-     "same": 5,
-     "other": 13
+     "any": 3,
+     "same": 3,
+     "other": 12
     },
     "dense+bm25": {
-     "any": 2,
-     "same": 2,
+     "any": 3,
+     "same": 3,
      "other": 15
     },
     "sparse+bm25": {
-     "any": 3,
-     "same": 3,
+     "any": 1,
+     "same": 1,
      "other": null
     },
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 26
+     "other": 27
     }
    }
   },
@@ -3062,8 +3062,8 @@
      "other": 2
     },
     "sparse": {
-     "any": 8,
-     "same": 8,
+     "any": 7,
+     "same": 7,
      "other": null
     },
     "bm25": {
@@ -3072,24 +3072,24 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 1,
-     "same": 1,
-     "other": 12
+     "any": 2,
+     "same": 2,
+     "other": 11
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 13
+     "other": 12
     },
     "sparse+bm25": {
-     "any": 2,
-     "same": 2,
+     "any": 1,
+     "same": 1,
      "other": null
     },
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 23
+     "other": 22
     }
    }
   },
@@ -3132,7 +3132,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 21
+     "other": 20
     }
    }
   },
@@ -3144,7 +3144,7 @@
    "ranks": {
     "dense": {
      "any": 10,
-     "same": 17,
+     "same": 20,
      "other": 10
     },
     "sparse": {
@@ -3158,13 +3158,13 @@
      "other": null
     },
     "dense+sparse": {
-     "any": 1,
-     "same": 1,
+     "any": 2,
+     "same": 2,
      "other": 20
     },
     "dense+bm25": {
-     "any": 1,
-     "same": 1,
+     "any": 2,
+     "same": 2,
      "other": 21
     },
     "sparse+bm25": {
@@ -3175,7 +3175,7 @@
     "dense+sparse+bm25": {
      "any": 1,
      "same": 1,
-     "other": 34
+     "other": 35
     }
    }
   },
@@ -3191,8 +3191,8 @@
      "other": 2
     },
     "sparse": {
-     "any": 9,
-     "same": 9,
+     "any": 8,
+     "same": 8,
      "other": null
     },
     "bm25": {
@@ -3203,16 +3203,16 @@
     "dense+sparse": {
      "any": 1,
      "same": 1,
-     "other": 7
+     "other": 8
     },
     "dense+bm25": {
      "any": 1,
      "same": 1,
-     "other": 10
+     "other": 9
     },
     "sparse+bm25": {
-     "any": 2,
-     "same": 2,
+     "any": 1,
+     "same": 1,
      "other": null
     },
     "dense+sparse+bm25": {
@@ -3240,7 +3240,7 @@
    "id": "u03",
    "language": "en",
    "answerable": false,
-   "top_dense_score": 0.564,
+   "top_dense_score": 0.5645,
    "ranks": {}
   },
   {
@@ -3268,7 +3268,7 @@
    "id": "u07",
    "language": "ar",
    "answerable": false,
-   "top_dense_score": 0.6069,
+   "top_dense_score": 0.6058,
    "ranks": {}
   },
   {
@@ -3282,7 +3282,7 @@
    "id": "u09",
    "language": "ar",
    "answerable": false,
-   "top_dense_score": 0.626,
+   "top_dense_score": 0.6284,
    "ranks": {}
   },
   {
