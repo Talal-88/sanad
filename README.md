@@ -197,9 +197,6 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
-- Arabic table rows do not all give a rank in the same order: most put the rank first
-  ("78 /190"), some the total ("140/4" for 4th of 140). The model misread one of them in the
-  [evaluation](#answers).
 - English page 16 holds a paragraph of Arabic text in white, under the English paragraph, so
   it does not show on the page. Extraction keeps it, so one chunk of the English edition is
   Arabic text.

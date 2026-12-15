@@ -115,6 +115,39 @@ def test_arabic_indic_digits_read_left_to_right() -> None:
     assert line_text(line) == "عد ١٥٠٤"
 
 
+_RANK_LABEL = (
+    (" ", 300.1, 2.4), (":", 302.5, 2.6), ("ا", 335.9, 2.9), ("ل", 333.0, 2.9),
+    ("ت", 328.7, 4.4), ("ص", 321.3, 7.4), ("ن", 318.3, 3.0), ("ي", 314.0, 4.4), ("ف", 305.1, 8.9),
+)  # fmt: skip
+
+
+def test_number_pair_joined_by_slash_keeps_right_to_left_order() -> None:
+    # Vision 2040, page 25: the rank "4/140" is set right to left, so it reads "140/4" left to
+    # right on the page. Only the digits of each number flip.
+    line = _glyphs(
+        ("1", 259.4, 5.3), ("4", 264.7, 9.2), ("0", 273.9, 9.4), ("/", 283.3, 7.6),
+        ("4", 290.9, 9.2), *_RANK_LABEL,
+    )  # fmt: skip
+    assert line_text(line) == "التصنيف: 4/140"
+
+
+def test_number_pair_with_a_space_is_unchanged() -> None:
+    # Vision 2040, page 25: "68 /149", with a zero-width space after the slash.
+    line = _glyphs(
+        ("1", 251.8, 5.3), ("4", 257.0, 9.2), ("9", 266.3, 8.5), ("/", 274.8, 7.6),
+        (" ", 282.3, 0.0), ("6", 282.4, 8.5), ("8", 290.9, 9.2), *_RANK_LABEL,
+    )  # fmt: skip
+    assert line_text(line) == "التصنيف: 68 /149"
+
+
+def test_latin_with_slash_in_rtl_line_keeps_its_order() -> None:
+    line = _glyphs(
+        ("ع", 60.0, 5.0), ("ن", 55.0, 5.0), (" ", 52.0, 3.0),
+        ("k", 30.0, 5.0), ("m", 35.0, 5.0), ("/", 40.0, 5.0), ("h", 45.0, 5.0),
+    )  # fmt: skip
+    assert line_text(line) == "عن km/h"
+
+
 def test_latin_lines_keep_stream_order() -> None:
     line = _glyphs(("N", 10, 5), ("U", 15, 5), (" ", 20, 2), ("O", 22, 5), ("m", 27, 5))
     assert line_text(line) == "NU Om"

@@ -147,11 +147,20 @@ def _clusters(glyphs: list[Glyph]) -> list[list[Glyph]]:
 
 
 def _reverse_ltr_runs(word: str) -> str:
-    """In a right-to-left word, digit and Latin runs were read backwards; flip them."""
+    """In a right-to-left word, digit and Latin runs were read backwards; flip them.
+
+    A slash between two numbers ends the run: these documents set a pair such as "4/140" right
+    to left, so the numbers keep their right-to-left order and only their digits flip.
+    """
     out: list[str] = []
     run: list[str] = []
-    for ch in word:
+    for i, ch in enumerate(word):
         ltr = ch.isdigit() or (ch.isalpha() and not is_arabic(ch))
+        if ch == "/" and run and run[-1].isdigit() and word[i + 1 : i + 2].isdigit():
+            out.extend(reversed(run))
+            run = []
+            out.append(ch)
+            continue
         if ltr or (run and ch in ".,:/%"):
             run.append(ch)
             continue
