@@ -1,5 +1,6 @@
-"""Glyph sequences below were copied from the Omani Official Gazette PDF of the Labour Law
-(issue 1504, page 18), as PyMuPDF reports them: character, origin x, width."""
+"""Glyph sequences below were copied from PDFs as PyMuPDF reports them: character, origin x,
+width. Most come from the Omani Official Gazette PDF of the Labour Law (issue 1504, page 18);
+the rest, marked, from the Arabic Oman Vision 2040 document."""
 
 from sanad.pdf_arabic import Glyph, line_text, repair_glyphs
 
@@ -40,6 +41,23 @@ def test_duplicated_hamza_on_lam_alef() -> None:
         ("خ", 273.9, 8.8), ("ط", 264.0, 10.0), ("ا", 260.5, 3.5), ("ر", 255.2, 5.2),
     )  # fmt: skip
     assert _text(word) == "الإخطار"
+
+
+def test_alef_between_plain_lam_and_lam_alef_glyph() -> None:
+    # Vision 2040, page 11: "اللامركزية" extracted as "الالمركزية". The zero-width alef sits
+    # between a plain lam and the wider lam-alef glyph, and belongs to the wider one.
+    word = _glyphs(
+        ("ا", 340.81, 3.60), ("ل", 336.84, 3.97), ("ا", 336.85, 0.0), ("ل", 327.03, 9.82),
+        ("م", 320.50, 6.53),
+    )  # fmt: skip
+    assert _text(word) == "اللام"
+
+
+def test_word_ligature_moves_its_letters_together() -> None:
+    # Vision 2040, page 8: one glyph draws "الله". Its last three letters come first, zero
+    # width, at the glyph's right edge, and extracted as "هلال".
+    word = _glyphs(("ه", 489.82, 0.0), ("ل", 489.82, 0.0), ("ل", 489.82, 0.0), ("ا", 475.87, 13.95))
+    assert _text(word) == "الله"
 
 
 def test_unmapped_mark_stacked_on_hamza_letter() -> None:

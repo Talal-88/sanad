@@ -197,8 +197,6 @@ winget install --id UB-Mannheim.TesseractOCR
   ("نتقدم بثقة") and the mapping to the Sustainable Development Goals sit under it.
 - A priority's heading joins its name and its strategic direction, as the page sets them
   together, so the last two levels of a path average 135 characters.
-- Some Arabic letters come out wrong. Some lam-alef ligatures have their letters swapped
-  ("الالمركزية" for "اللامركزية"), and "الله" comes out as "هلال" five times.
 - Arabic table rows do not all give a rank in the same order: most put the rank first
   ("78 /190"), some the total ("140/4" for 4th of 140). The model misread one of them in the
   [evaluation](#answers).
